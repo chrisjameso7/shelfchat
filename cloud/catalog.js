@@ -5,8 +5,8 @@ const SORTS = {
   newest: ["created_at", "DESC"],
   title: ["lower(title)", "ASC"],
   popular: ["downloads", "DESC"],
-  // Stable ID order puts proofread Gutenberg editions (pg-) ahead of raw scans (ia-).
-  shelf: ["id", "DESC"],
+  // Reader favourites first; see shared/popular.js.
+  shelf: ["popularity", "DESC"],
 };
 export function catalogQuery(params) {
   const q = (params.get("q") || "").trim().slice(0, 160);

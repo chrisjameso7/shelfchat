@@ -9,6 +9,7 @@ import { authorizeImport } from "../cloud/admin-import.js";
 import { createHash, randomBytes } from "node:crypto";
 import { marginInput, marginCursor } from "../cloud/margins.js";
 import { getVibe } from "../shared/vibes.js";
+import { fictionBooks, KEPT_NONFICTION } from "../cloud/fiction.js";
 import { FEATURED_IDS, fillShelves } from "../shared/featured.js";
 import express from "express";
 import helmet from "helmet";
@@ -47,6 +48,7 @@ for (const [column, type] of Object.entries({
   cover_url: "TEXT",
   license_url: "TEXT",
   published_year: "INTEGER",
+  popularity: "INTEGER NOT NULL DEFAULT 0",
 }))
   if (!columns.includes(column))
     db.exec(`ALTER TABLE books ADD COLUMN ${column} ${type}`);
@@ -77,6 +79,18 @@ if (
       b.licenseUrl,
       b.publishedYear,
     );
+}
+if (process.env.SHELFCHAT_SKIP_ARCHIVE_IMPORT !== "1") {
+  const add = db.prepare(
+    "INSERT INTO books(id,title,author,category,format,description,createdAt,url,editions,source_url,license_url,cover_url,rights,rights_statement,tags,popularity) VALUES(?,?,?,'Fiction','EPUB','',?,?,?,?,?,?,'public-domain',?,?,?) ON CONFLICT(id) DO UPDATE SET category='Fiction',tags=excluded.tags,popularity=excluded.popularity",
+  );
+  db.exec("BEGIN");
+  for (const b of fictionBooks())
+    add.run(b.id, b.title, b.author, new Date().toISOString(), b.editions.EPUB.url, JSON.stringify(b.editions), b.sourceUrl, b.licenseUrl, b.coverUrl, b.rightsStatement, JSON.stringify(b.tags), b.popularity);
+  db.prepare(
+    `UPDATE books SET is_hidden=1 WHERE category='Nonfiction' AND id NOT IN (${KEPT_NONFICTION.map(() => "?").join(",")})`,
+  ).run(...KEPT_NONFICTION);
+  db.exec("COMMIT");
 }
 const retired = JSON.parse(
   readFileSync(path.join(root, "cloud", "editorial-tags.json"), "utf8"),
@@ -279,7 +293,7 @@ app.get("/api/catalog", (req, res, next) => {
       newest: ["createdAt", "DESC"],
       title: ["lower(title)", "ASC"],
       popular: ["downloads", "DESC"],
-      shelf: ["id", "DESC"],
+      shelf: ["popularity", "DESC"],
     };
     let [column, direction] = sorts[req.query.sort] || sorts.newest;
     const rankValues = [];

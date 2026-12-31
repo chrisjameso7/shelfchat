@@ -56,7 +56,7 @@ while (!controller.signal.aborted) {
     const result = await harvest(
       {
         endpoint,
-        sources: "gutenberg,archive",
+        sources: "gutenberg",
         "max-items": 75000,
         batch: 25,
         interval: 2000,

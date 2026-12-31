@@ -1,4 +1,3 @@
-import { VIBES } from "../../shared/vibes.js";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen, ChevronLeft, ChevronRight, Search } from "lucide-react";
@@ -17,22 +16,32 @@ type Page = {
   nextCursor: string | null;
   lookup?: { status: string; retryAfterMs: number };
 };
-const SECTIONS = ["Fiction", "Poetry", "Philosophy", "Essays", "Nonfiction"];
+const GENRES = [
+  ["romance", "Romance"],
+  ["mystery", "Mystery"],
+  ["scifi-fantasy", "Sci-fi & fantasy"],
+  ["horror", "Horror"],
+  ["adventure", "Adventure"],
+  ["historical", "Historical"],
+  ["humour", "Humour"],
+  ["short-stories", "Short stories"],
+  ["young-readers", "Young readers"],
+] as const;
 // A new search looks across the whole library, not just the open section.
-const CLEARED = { sort: "", category: "", mood: "", all: "" };
+const CLEARED = { sort: "", category: "", genre: "", all: "" };
 export default function Catalog({ onUpload }: { onUpload: () => void }) {
   // Filters live in the address, so Back returns a reader to the same shelf.
   const [params, setParams] = useSearchParams();
   const query = params.get("q") || "";
   const category = params.get("category") || "";
-  const vibe = params.get("mood") || "";
+  const genre = params.get("genre") || "";
   const format = params.get("format") || "";
   const everything = params.get("all") === "1";
   const sort = params.get("sort") || (query.trim() ? "relevance" : "shelf");
   const browsing = Boolean(
-    query.trim() || category || vibe || format || everything || params.get("sort"),
+    query.trim() || category || genre || format || everything || params.get("sort"),
   );
-  const filterKey = [query, category, vibe, format, sort].join("\n");
+  const filterKey = [query, category, genre, format, sort].join("\n");
 
   const searchRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(query);
@@ -40,6 +49,7 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
   const [bookmarks, setBookmarks] = useState(readBookmarks);
   const [shelves, setShelves] = useState<ShelfData[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [genres, setGenres] = useState<Record<string, number>>({});
   const [books, setBooks] = useState<Book[]>([]);
   const [paging, setPaging] = useState<{
     key: string;
@@ -96,16 +106,22 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
       .catch((e) => {
         if (!signal.aborted) setShelfError(e.message);
       });
-    api<{ categories: { category: string; count: number }[] }>("/collections", {
-      signal,
-    })
-      .then((result) =>
+    api<{
+      categories: { category: string; count: number }[];
+      tags: { tag: string; count: number }[];
+    }>("/collections", { signal })
+      .then((result) => {
         setCounts(
           Object.fromEntries(
             result.categories.map((item) => [item.category, item.count]),
           ),
-        ),
-      )
+        );
+        setGenres(
+          Object.fromEntries(
+            result.tags.map((item) => [item.tag, item.count]),
+          ),
+        );
+      })
       .catch(() => {});
     return () => controller.abort();
   }, [retry]);
@@ -123,7 +139,7 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
     });
     if (category) search.set("category", category);
     if (format) search.set("format", format);
-    if (vibe) search.set("vibe", vibe);
+    if (genre) search.set("tag", genre);
     api<Page>("/catalog?" + search, { signal: controller.signal })
       .then((result) => {
         setBooks(result.books);
@@ -157,9 +173,8 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
   }
   const heading = query.trim()
     ? `Results for “${query.trim()}”`
-    : category ||
-      VIBES.find((item) => item.id === vibe)?.label ||
-      "Every book";
+    : GENRES.find(([id]) => id === genre)?.[1] || category || "Every book";
+  const shown = genre ? genres[genre] : category ? counts[category] : total;
 
   return (
     <>
@@ -168,8 +183,8 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
           <h1>Open a book and start reading.</h1>
           <p>
             {total
-              ? `${total.toLocaleString()} classics and curiosities, free to read here in your browser. No account needed.`
-              : "Classics and curiosities, free to read here in your browser. No account needed."}
+              ? `${total.toLocaleString()} novels, stories and classics, free to read here in your browser. No account needed.`
+              : "Novels, stories and classics, free to read here in your browser. No account needed."}
           </p>
           <form
             className="search"
@@ -228,19 +243,19 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
         >
           Shelves
         </button>
-        {SECTIONS.filter((name) => counts[name]).map((name) => (
+        {GENRES.filter(([id]) => genres[id]).map(([id, label]) => (
           <button
-            key={name}
-            aria-pressed={category === name}
+            key={id}
+            aria-pressed={genre === id}
             onClick={() =>
-              setParams({ category: name }, { preventScrollReset: true })
+              setParams({ genre: id }, { preventScrollReset: true })
             }
           >
-            {name}
+            {label}
           </button>
         ))}
         <button
-          aria-pressed={everything && !category}
+          aria-pressed={everything}
           onClick={() => setParams({ all: "1" }, { preventScrollReset: true })}
         >
           Every book
@@ -276,16 +291,6 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
               priority={index === 0}
             />
           ))}
-          <section className="moods" aria-labelledby="moods-heading">
-            <h2 id="moods-heading">Read by mood</h2>
-            <ul>
-              {VIBES.map((item) => (
-                <li key={item.id}>
-                  <Link to={`/?mood=${item.id}`}>{item.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </section>
           <section className="contribute">
             <h2>Wrote something?</h2>
             <p>
@@ -302,9 +307,9 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
           <div className="results-heading">
             <h2 id="results-heading">
               {heading}
-              {!query.trim() && !vibe && !format && (
+              {!query.trim() && !format && (
                 <span className="count">
-                  {(category ? counts[category] : total)?.toLocaleString()}
+                  {shown?.toLocaleString()}
                 </span>
               )}
             </h2>
@@ -326,11 +331,10 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
                 {query.trim() ? (
                   <option value="relevance">Best match</option>
                 ) : (
-                  <option value="shelf">Recommended</option>
+                  <option value="shelf">Most popular</option>
                 )}
                 <option value="title">Title A–Z</option>
                 <option value="newest">Recently added</option>
-                <option value="popular">Most downloaded</option>
               </select>
             </div>
           </div>

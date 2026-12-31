@@ -145,7 +145,7 @@ export default function Detail({
               >
                 <ArrowDownToLine size={16} />
                 {kind}
-                <small>{fileSize(file.size)}</small>
+                {file.size > 0 && <small>{fileSize(file.size)}</small>}
               </a>
             ))}
           </div>

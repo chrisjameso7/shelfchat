@@ -52,6 +52,8 @@ for (const b of retired)
 await sql`DELETE FROM shelfchat_activity a USING shelfchat_notes n WHERE n.book_id='88fcbbbe-971b-43c7-9c88-fb977235d210' AND a.message='@'||n.handle||' left a note in the margins' AND abs(extract(epoch FROM(a.created_at-n.created_at)))<5`;
 await sql`DELETE FROM shelfchat_books WHERE id='88fcbbbe-971b-43c7-9c88-fb977235d210' AND title='A Note from the Reading Room' AND author='ShelfChat'`;
 await sql`DELETE FROM shelfchat_activity WHERE message IN ('A reader added A Note from the Reading Room','A reader picked up A Note from the Reading Room')`;
+const { syncFiction } = await import("./fiction.js");
+console.log("Fiction library:", JSON.stringify(await syncFiction(sql)));
 const { catalogPage } = await import("./catalog.js");
 const page = await catalogPage(
   sql,

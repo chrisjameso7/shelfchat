@@ -15,4 +15,4 @@ ShelfChat should look like books, not a dashboard. Tokens live at the top of `sr
 - **Reader**: facing pages on wide screens, one page on phones; Paper, Sepia and Night. Settings and place are stored in the browser.
 
 ## Rules
-Reading is the primary action; downloading is secondary. Targets are at least 44px where space allows, focus is always visible, and reduced motion is respected. Collection names and mood rules are editorial, not personalised. Rights labels report the source's claim and are not a legal determination.
+Reading is the primary action; downloading is secondary. Targets are at least 44px where space allows, focus is always visible, and reduced motion is respected. Shelf names and genre rules are editorial, not personalised. Rights labels report the source's claim and are not a legal determination.
