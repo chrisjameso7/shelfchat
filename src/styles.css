@@ -95,7 +95,62 @@ main,
 footer {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 0 32px;
+  padding: 0 max(32px, env(safe-area-inset-right)) 0
+    max(32px, env(safe-area-inset-left));
+}
+.site-header {
+  padding-top: env(safe-area-inset-top);
+}
+.count,
+.pagination,
+.shelf-author,
+.reader-footer,
+.composer-bottom,
+time {
+  font-variant-numeric: tabular-nums;
+}
+.cover.blank {
+  --board: #d3c5a8;
+  animation: waiting 1.4s ease-in-out infinite alternate;
+}
+@keyframes waiting {
+  to {
+    opacity: 0.55;
+  }
+}
+.search kbd {
+  font: inherit;
+  font-size: 14px;
+  padding: 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+}
+@media (hover: none) {
+  .search kbd {
+    display: none;
+  }
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 4px 8px 4px 18px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 4px;
+  z-index: 5;
+}
+.toast button {
+  min-height: 44px;
+  padding: 0 12px;
+  color: var(--gilt);
+  font-weight: 600;
 }
 .header-inner {
   min-height: 72px;
@@ -594,6 +649,12 @@ select {
   border-radius: 0 4px 0 4px;
   opacity: 0;
 }
+.shelf-remove::after {
+  /* Extends the touch area to 44px. */
+  content: "";
+  position: absolute;
+  inset: -4px 0 -8px -12px;
+}
 .shelf li:hover .shelf-remove,
 .shelf-remove:focus-visible {
   opacity: 1;
@@ -1017,6 +1078,8 @@ dialog::backdrop {
   background: #fff1;
 }
 .reader-dialog[open] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex;
   flex-direction: column;
 }
@@ -1345,4 +1408,16 @@ progress::-moz-progress-bar {
   .shelf .cover {
     transition: none;
   }
+  .cover.blank {
+    animation: none;
+  }
+}
+
+.delete-post {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin-right: 20px;
+  font-size: 14px;
 }

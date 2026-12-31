@@ -41,7 +41,9 @@ export function readIdentity() {
     const value = JSON.parse(
       localStorage.getItem("shelfchat.identity.v1") || "null",
     );
+    // Handles saved before the age rule are asked for again.
     return value &&
+      value.ageConfirmed === true &&
       typeof value.handle === "string" &&
       (value.tag === undefined || typeof value.tag === "string")
       ? { handle: value.handle, tag: value.tag || "" }

@@ -4,7 +4,12 @@ import { BookOpen, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { api } from "../api";
 import type { Book } from "../types";
 import { authorName, formats, readingFormat } from "../books";
-import { readBookmarks, removeBookmark } from "../bookmarks";
+import {
+  readBookmarks,
+  removeBookmark,
+  restoreBookmark,
+  type Bookmark,
+} from "../bookmarks";
 import { OPENINGS } from "../openings";
 import { Cover } from "./Cover";
 import { ReadingShelf, Shelf } from "./Shelf";
@@ -47,6 +52,12 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
   const [text, setText] = useState(query);
   const [opening, setOpening] = useState(0);
   const [bookmarks, setBookmarks] = useState(readBookmarks);
+  const [removed, setRemoved] = useState<Bookmark | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(null), 7000);
+    return () => clearTimeout(timer);
+  }, [removed]);
   const [shelves, setShelves] = useState<ShelfData[] | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [genres, setGenres] = useState<Record<string, number>>({});
@@ -204,6 +215,7 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
               onChange={(event) => setText(event.target.value)}
               placeholder="Search by title or author"
             />
+            <kbd title="Press / to search">/</kbd>
           </form>
         </div>
         {!browsing && (
@@ -267,7 +279,10 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
           {bookmarks.length > 0 && (
             <ReadingShelf
               items={bookmarks}
-              onRemove={(id) => setBookmarks(removeBookmark(id))}
+              onRemove={(id) => {
+                setRemoved(bookmarks.find((item) => item.book.id === id)!);
+                setBookmarks(removeBookmark(id));
+              }}
             />
           )}
           {shelfError && (
@@ -279,9 +294,20 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
             </p>
           )}
           {!shelves && !shelfError && (
-            <p className="empty" role="status">
-              Setting out the shelves…
-            </p>
+            <div className="shelf" role="status" aria-label="Loading the shelves">
+              <div className="shelf-heading">
+                <h2>Everyone’s favourites</h2>
+              </div>
+              <div className="shelf-board">
+                <ul>
+                  {Array.from({ length: 8 }, (_, index) => (
+                    <li key={index}>
+                      <div className="cover blank" />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           )}
           {shelves?.map((shelf, index) => (
             <Shelf
@@ -350,9 +376,13 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
               Not on our shelves yet. Checking open libraries for a copy…
             </p>
           ) : loading && !books.length ? (
-            <p className="empty" role="status">
-              Fetching books…
-            </p>
+            <ul className="book-grid" role="status" aria-label="Loading books">
+              {Array.from({ length: 12 }, (_, index) => (
+                <li key={index}>
+                  <div className="cover blank" />
+                </li>
+              ))}
+            </ul>
           ) : !books.length ? (
             <div className="empty">
               <BookOpen aria-hidden="true" />
@@ -409,6 +439,19 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
             </div>
           )}
         </section>
+      )}
+      {removed && (
+        <div className="toast" role="status">
+          <span>Removed {removed.book.title}</span>
+          <button
+            onClick={() => {
+              setBookmarks(restoreBookmark(removed));
+              setRemoved(null);
+            }}
+          >
+            Undo
+          </button>
+        </div>
       )}
     </>
   );

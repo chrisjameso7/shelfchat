@@ -33,6 +33,12 @@ export function safeUrl(value) {
     throw new ValidationError("Use a public HTTPS file link.");
   return url.href;
 }
+// A retried request reuses its ID, so a slow connection cannot post twice.
+export function noteId(body, fresh) {
+  return /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body?.requestId || "")
+    ? body.requestId
+    : fresh;
+}
 export function noteInput(body) {
   const handle = clean(body.handle, 2, 24, "Handle");
   if (!/^[\w-]+$/.test(handle))

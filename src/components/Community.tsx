@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { ReportButton } from "./ReportButton";
+import { DeleteButton } from "./DeleteButton";
+import { ownerHeaders, rememberPost } from "../ownership";
 import {
   useCallback,
   useEffect,
@@ -146,7 +148,7 @@ export default function Community({
         {
           method: "POST",
           timeoutMs: 15000,
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...ownerHeaders() },
           body: JSON.stringify({
             requestId: requestId.current,
             handle: identity.handle,
@@ -156,6 +158,7 @@ export default function Community({
         },
       );
       if (!alive.current) return;
+      rememberPost(result.post.id);
       syncTime(result.serverNow);
       setPosts((old) => [
         result.post,
@@ -310,6 +313,13 @@ export default function Community({
                     <Clock3 size={12} />
                     {fadingLabel(post.expiresAt, now)}
                   </span>
+                  <DeleteButton
+                    kind="margins"
+                    id={post.id}
+                    onDeleted={() =>
+                      setPosts((old) => old.filter((p) => p.id !== post.id))
+                    }
+                  />
                   <ReportButton kind="margin" targetId={post.id} />
                 </article>
               ))

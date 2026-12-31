@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual, randomUUID } from "node:crypto";
 import { noteInput } from "../server/validation.js";
+import { ownerHash } from "./ownership.js";
 export const MARGIN_LIFETIME_MS = 72 * 60 * 60 * 1000;
 export function marginInput(body) {
   if (
@@ -83,11 +84,12 @@ export async function marginsFeed(sql, cursorValue) {
     serverNow: new Date().toISOString(),
   };
 }
-export async function createMargin(sql, input) {
+export async function createMargin(sql, input, ownerKey) {
   const post = marginInput(input);
+  const id = post.requestId || randomUUID();
   const [row] = await sql.query(
-    `INSERT INTO shelfchat_margins(id,handle,tag,text) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO UPDATE SET id=excluded.id WHERE shelfchat_margins.handle=excluded.handle AND shelfchat_margins.tag=excluded.tag AND shelfchat_margins.text=excluded.text RETURNING id,handle,tag,text,created_at AS "createdAt",expires_at AS "expiresAt"`,
-    [post.requestId || randomUUID(), post.handle, post.tag, post.text],
+    `INSERT INTO shelfchat_margins(id,handle,tag,text,owner_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO UPDATE SET id=excluded.id WHERE shelfchat_margins.handle=excluded.handle AND shelfchat_margins.tag=excluded.tag AND shelfchat_margins.text=excluded.text RETURNING id,handle,tag,text,created_at AS "createdAt",expires_at AS "expiresAt"`,
+    [id, post.handle, post.tag, post.text, ownerHash(ownerKey, id)],
   );
   if (!row)
     throw Object.assign(

@@ -21,7 +21,7 @@ export function IdentityForm({
       tag: String(data.get("tag")).trim(),
     };
     try {
-      localStorage.setItem("shelfchat.identity.v1", JSON.stringify(value));
+      localStorage.setItem("shelfchat.identity.v1", JSON.stringify({ ...value, ageConfirmed: true }));
       onSave(value);
     } catch {
       setError(
@@ -58,6 +58,10 @@ export function IdentityForm({
             defaultValue={identity?.tag}
             placeholder="Pronouns, a reading mood, or leave blank"
           />
+        </label>
+        <label className="check">
+          <input type="checkbox" name="age" required />I am 13 or older, or the
+          minimum age to post online in my country if that is higher.
         </label>
         {error && <p role="alert">{error}</p>}
         <button className="primary" type="submit">
@@ -223,7 +227,8 @@ export function UploadForm({ onClose }: { onClose: () => void }) {
             </label>
             <label className="check">
               <input type="checkbox" name="rights" required />I have the right
-              to submit this work for free distribution.
+              to submit this work for free distribution, and I am 13 or older, or
+              the higher minimum age in my country.
             </label>
             <p className="mono">Submissions are reviewed before publication.</p>
             {error && (

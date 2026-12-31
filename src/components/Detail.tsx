@@ -1,8 +1,11 @@
 import { ReportButton } from "./ReportButton";
+import { DeleteButton } from "./DeleteButton";
+import { ownerHeaders, rememberPost } from "../ownership";
 import {
   useState,
   useEffect,
   useCallback,
+  useRef,
   lazy,
   Suspense,
   type FormEvent,
@@ -36,28 +39,35 @@ export default function Detail({
   const [book, setBook] = useState<Book | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [loadError, setLoadError] = useState("");
-  const [reading, setReading] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
-  const openNow = params.get("read") === "1";
   const navigate = useNavigate();
   const location = useLocation();
+  // The open book is part of the address, so the phone's Back button closes it.
+  const wanted = params.get("read");
+  const reading =
+    !book || book.id !== id || !wanted
+      ? null
+      : editions(book)[wanted]
+        ? wanted
+        : readingFormat(book);
+  const openedHere = useRef(false);
+  openedHere.current = location.state?.openedHere === true;
+  const openReader = (kind: string) =>
+    setParams({ read: kind }, { state: { openedHere: true } });
+  const closeReader = useCallback(() => {
+    if (openedHere.current) navigate(-1);
+    else setParams({}, { replace: true });
+  }, [navigate, setParams]);
   // Return to the shelf the reader came from; a shared link has no history.
   const leave = () =>
-    location.key === "default" ? navigate("/") : navigate(-1);
+    window.history.state?.idx > 0 ? navigate(-1) : navigate("/");
   const started = readBookmarks().some((item) => item.book.id === id);
-  const closeReader = useCallback(() => {
-    setReading(null);
-    if (openNow) setParams({}, { replace: true });
-  }, [openNow, setParams]);
-  useEffect(() => {
-    if (book && book.id === id && openNow) setReading(readingFormat(book));
-  }, [book?.id, id, openNow]);
+  const noteId = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     setBook(null);
     setLoadError("");
-    setReading(null);
     const refresh = () => {
       api<{ book: Book; notes: Note[] }>(
         `/books/${encodeURIComponent(id || "")}`,
@@ -97,11 +107,17 @@ export default function Detail({
     }
     setBusy(true);
     try {
-      await api(`/books/${id}/notes`, {
+      const saved = await api<{ id: string }>(`/books/${id}/notes`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...identity, text }),
+        headers: { "Content-Type": "application/json", ...ownerHeaders() },
+        body: JSON.stringify({
+          ...identity,
+          text,
+          requestId: (noteId.current ||= crypto.randomUUID()),
+        }),
       });
+      rememberPost(saved.id);
+      noteId.current = null;
       setText("");
       setError("");
     } catch (e) {
@@ -132,7 +148,7 @@ export default function Detail({
           <p className="author">{authorName(book.author)}</p>
           <div className="edition-actions">
             {best && (
-              <button className="primary" onClick={() => setReading(best)}>
+              <button className="primary" onClick={() => openReader(best)}>
                 <BookOpen size={18} />
                 {started ? "Continue reading" : "Read now"}
               </button>
@@ -155,7 +171,7 @@ export default function Detail({
               <button
                 key={kind}
                 className="text-link"
-                onClick={() => setReading(kind)}
+                onClick={() => openReader(kind)}
               >
                 Read the {kind} version instead
               </button>
@@ -239,7 +255,10 @@ export default function Detail({
           <textarea
             id="note"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              noteId.current = null;
+            }}
             required
             maxLength={2000}
             rows={4}
@@ -263,6 +282,13 @@ export default function Detail({
                 <time>{new Date(n.createdAt).toLocaleString()}</time>
               </div>
               <p>{n.text}</p>
+              <DeleteButton
+                kind="notes"
+                id={n.id}
+                onDeleted={() =>
+                  setNotes((old) => old.filter((note) => note.id !== n.id))
+                }
+              />
             </article>
           ))}
           {!notes.length && (

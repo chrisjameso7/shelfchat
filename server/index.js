@@ -7,6 +7,7 @@ import {
 } from "../cloud/trust.js";
 import { authorizeImport } from "../cloud/admin-import.js";
 import { createHash, randomBytes } from "node:crypto";
+import { deletablePost, ownerHash } from "../cloud/ownership.js";
 import { marginInput, marginCursor } from "../cloud/margins.js";
 import { getVibe } from "../shared/vibes.js";
 import { fictionBooks, KEPT_NONFICTION } from "../cloud/fiction.js";
@@ -20,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, unlinkSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { clean, safeUrl, noteInput } from "./validation.js";
+import { clean, safeUrl, noteId, noteInput } from "./validation.js";
 import { lookupIdentity, resolveOpenTitle } from "../cloud/jit-search.js";
 import { canStreamSource, streamEpub } from "../cloud/epub-stream.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -167,7 +168,7 @@ const snapshot = () => ({
     })),
   notes: db
     .prepare(
-      "SELECT n.* FROM notes n JOIN books b ON n.bookId=b.id WHERE b.is_hidden=0 ORDER BY n.createdAt DESC LIMIT 2000",
+      "SELECT n.id,n.bookId,n.handle,n.tag,n.text,n.createdAt FROM notes n JOIN books b ON n.bookId=b.id WHERE b.is_hidden=0 ORDER BY n.createdAt DESC LIMIT 2000",
     )
     .all(),
   activity: db
@@ -419,7 +420,7 @@ app.get("/api/books/:id", (req, res) => {
     book,
     notes: db
       .prepare(
-        "SELECT * FROM notes WHERE bookId=? ORDER BY createdAt DESC LIMIT 100",
+        "SELECT id,bookId,handle,tag,text,createdAt FROM notes WHERE bookId=? ORDER BY createdAt DESC LIMIT 100",
       )
       .all(req.params.id),
   });
@@ -496,7 +497,7 @@ app.get("/api/margins", (req, res, next) => {
       .all(now, ...(cursor ? [cursor.at, cursor.id] : []));
     const last = rows[29];
     res.json({
-      posts: rows.slice(0, 30).map(({ sortValue, ...post }) => post),
+      posts: rows.slice(0, 30).map(({ sortValue, owner_hash, ...post }) => post),
       serverNow: now,
       nextCursor:
         rows.length > 30
@@ -514,7 +515,7 @@ app.post("/api/margins", writes, (req, res, next) => {
     const { requestId, ...input } = marginInput(req.body);
     if (requestId) {
       const existing = db
-        .prepare("SELECT * FROM margins WHERE id=?")
+        .prepare("SELECT id,handle,tag,text,createdAt,expiresAt FROM margins WHERE id=?")
         .get(requestId);
       if (existing) {
         if (
@@ -537,7 +538,7 @@ app.post("/api/margins", writes, (req, res, next) => {
       expiresAt: new Date(stamp + 72 * 60 * 60 * 1000).toISOString(),
     };
     db.prepare(
-      "INSERT INTO margins(id,handle,tag,text,createdAt,expiresAt) VALUES(?,?,?,?,?,?)",
+      "INSERT INTO margins(id,handle,tag,text,createdAt,expiresAt,owner_hash) VALUES(?,?,?,?,?,?,?)",
     ).run(
       post.id,
       post.handle,
@@ -545,6 +546,7 @@ app.post("/api/margins", writes, (req, res, next) => {
       post.text,
       post.createdAt,
       post.expiresAt,
+      ownerHash(req.get("x-shelfchat-owner"), post.id),
     );
     res.status(201).json({ post, serverNow: new Date().toISOString() });
   } catch (e) {
@@ -552,6 +554,19 @@ app.post("/api/margins", writes, (req, res, next) => {
   }
 });
 const marginColumns = db.prepare("PRAGMA table_info(margins)").all();
+for (const table of ["notes", "margins"])
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === "owner_hash"))
+    db.exec(`ALTER TABLE ${table} ADD COLUMN owner_hash TEXT`);
+app.delete(["/api/notes/:id", "/api/margins/:id"], writes, (req, res) => {
+  const post = deletablePost(req.path.slice(5));
+  const hash = post && ownerHash(req.get("x-shelfchat-owner"), post.id);
+  const removed = hash
+    ? db.prepare(`DELETE FROM ${post.kind} WHERE id=? AND owner_hash=?`).run(post.id, hash).changes
+    : 0;
+  if (!removed)
+    return res.status(404).json({ error: "Only the browser that wrote this post can delete it." });
+  res.json({ deleted: true });
+});
 if (!marginColumns.some((c) => c.name === "hidden_at"))
   db.exec("ALTER TABLE margins ADD COLUMN hidden_at TEXT");
 db.exec(
@@ -805,14 +820,17 @@ app.post("/api/books/:id/notes", writes, (req, res, next) => {
     )
       return res.status(404).json({ error: "Book not found." });
     const note = noteInput(req.body);
-    const id = randomUUID();
-    db.prepare("INSERT INTO notes VALUES(?,?,?,?,?,?)").run(
+    const id = noteId(req.body, randomUUID());
+    const repeat = db.prepare("SELECT id FROM notes WHERE id=? AND bookId=? AND handle=? AND text=?").get(id, req.params.id, note.handle, note.text);
+    if (repeat) return res.status(201).json({ id });
+    db.prepare("INSERT INTO notes(id,bookId,handle,tag,text,createdAt,owner_hash) VALUES(?,?,?,?,?,?,?)").run(
       id,
       req.params.id,
       note.handle,
       note.tag,
       note.text,
       new Date().toISOString(),
+      ownerHash(req.get("x-shelfchat-owner"), id),
     );
     activity(`@${note.handle} left a note in the margins`);
     res.status(201).json({ id });

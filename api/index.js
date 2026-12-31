@@ -2,8 +2,9 @@ import { probeEdition } from "../cloud/file-verification.js";
 import { randomUUID } from "node:crypto";
 import { getDownloadUrl } from "@vercel/blob";
 import { database, snapshot, rateLimit } from "../cloud/db.js";
-import { noteInput } from "../server/validation.js";
+import { noteId, noteInput } from "../server/validation.js";
 import { resolveEditionDownload } from "../cloud/download-source.js";
+import { deletablePost, deleteOwnPost, ownerHash } from "../cloud/ownership.js";
 import { catalogPage, PUBLIC_BOOK } from "../cloud/catalog.js";
 import { FEATURED_IDS, fillShelves } from "../shared/featured.js";
 import { waitUntil } from "@vercel/functions";
@@ -144,6 +145,15 @@ export default async function handler(req, res) {
       );
       return json(res, 200, { tags, categories });
     }
+    const ownPost = req.method === "DELETE" && deletablePost(route);
+    if (ownPost) {
+      await rateLimit(sql, req);
+      return json(
+        res,
+        200,
+        await deleteOwnPost(sql, ownPost, req.headers["x-shelfchat-owner"]),
+      );
+    }
     if (route === "margins") {
       const { marginsFeed, createMargin } = await import("../cloud/margins.js");
       if (req.method === "GET")
@@ -154,7 +164,7 @@ export default async function handler(req, res) {
         );
       if (req.method === "POST") {
         await rateLimit(sql, req);
-        return json(res, 201, await createMargin(sql, await body(req)));
+        return json(res, 201, await createMargin(sql, await body(req), req.headers["x-shelfchat-owner"]));
       }
       throw problem("Method not allowed.", 405);
     }
@@ -281,9 +291,9 @@ export default async function handler(req, res) {
       const noteRoute = route.match(/^books\/([^/]+)\/notes$/);
       if (noteRoute) {
         const n = noteInput(b);
-        const id = randomUUID();
+        const id = noteId(b, randomUUID());
         const result =
-          await sql`WITH inserted AS (INSERT INTO shelfchat_notes(id,book_id,handle,tag,text) SELECT ${id},id,${n.handle},${n.tag},${n.text} FROM shelfchat_books WHERE id=${noteRoute[1]} AND NOT is_hidden RETURNING id) SELECT id FROM inserted`;
+          await sql`WITH inserted AS (INSERT INTO shelfchat_notes(id,book_id,handle,tag,text,owner_hash) SELECT ${id},id,${n.handle},${n.tag},${n.text},${ownerHash(req.headers["x-shelfchat-owner"], id)} FROM shelfchat_books WHERE id=${noteRoute[1]} AND NOT is_hidden ON CONFLICT(id) DO UPDATE SET id=excluded.id WHERE shelfchat_notes.book_id=excluded.book_id AND shelfchat_notes.handle=excluded.handle AND shelfchat_notes.text=excluded.text RETURNING id) SELECT id FROM inserted`;
         if (!result.length) throw problem("Book not found.", 404);
         return json(res, 201, { id });
       }

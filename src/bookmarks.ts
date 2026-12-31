@@ -47,3 +47,11 @@ export function removeBookmark(id: string): Bookmark[] {
   write(items);
   return items;
 }
+export function restoreBookmark(item: Bookmark): Bookmark[] {
+  const items = [
+    ...readBookmarks().filter((other) => other.book.id !== item.book.id),
+    item,
+  ].sort((a, b) => b.at - a.at);
+  write(items);
+  return items;
+}

@@ -8,11 +8,15 @@ const policies: Record<
     sections: [
       [
         "Browser identity",
-        "Your handle and optional tag are saved in this browser. They are not verified identities. Your continue-reading shelf, reading progress, reader settings and private submission receipts also stay in browser storage. You can clear a saved handle below, and remove books from the shelf on the library page. Clearing submission receipts removes access to your private submission status.",
+        "Your handle and optional tag are saved in this browser. They are not verified identities. Your continue-reading shelf, reading progress, reader settings and private submission receipts also stay in browser storage. You can clear all of it below, and remove single books from the shelf on the library page. Clearing submission receipts removes access to your private submission status.",
       ],
       [
         "Public posts",
-        "Margins are public for 72 hours. The API stops returning expired posts. Database rows are purged on feed visits and scheduled cleanup. Database backups and service logs may retain earlier copies; we do not promise immediate deletion from every retained system. Book-specific notes remain until removed through moderation or a future deletion request.",
+        "Margins are public for 72 hours. The API stops returning expired posts. Database rows are purged on feed visits and scheduled cleanup. Database backups and service logs may retain earlier copies; we do not promise immediate deletion from every retained system. Book notes stay until you delete them or a moderator removes them.",
+      ],
+      [
+        "Deleting what you wrote",
+        "Open your note or Margins post in the browser you wrote it with and choose Delete. It is removed from ShelfChat straight away; backups may keep a copy for a limited time. A private key in your browser proves the post is yours, and we store only a one-way code for each post. If you clear your browser data, or wrote the post before this feature existed, use Report on the post, or on the book for a note, and ask for removal.",
       ],
       [
         "Presence and activity",
@@ -35,6 +39,10 @@ const policies: Record<
   guidelines: {
     title: "Community guidelines",
     sections: [
+      [
+        "Who can take part",
+        "Anyone can read. To write a note, post in Margins or submit a book, you must be at least 13, or older if your country sets a higher age for posting online. Everything you post is public. We ask you to confirm your age, but we do not ask for a birth date or check it. If you believe a younger child has posted, use Report on the post and it can be removed.",
+      ],
       [
         "Make room for other readers",
         "Discuss books and ideas without harassment, threats, hate, sexual exploitation, or sharing private personal information. Do not impersonate another person or claim a browser handle is verified.",
@@ -80,6 +88,10 @@ const policies: Record<
       [
         "Use ShelfChat responsibly",
         "Use the library and community lawfully. Do not distribute works without appropriate rights, abuse public endpoints, impersonate others, or bypass publication review. Access and external file availability can change.",
+      ],
+      [
+        "Minimum age",
+        "You must be at least 13, or the higher minimum age in your country, to post or submit anything. Reading needs no account and has no minimum age, but these are unabridged classics and some contain violence, adult themes or the prejudices of their time. Parents and guardians should choose for younger readers.",
       ],
       [
         "Your contributions",
@@ -140,12 +152,19 @@ export default function Policy() {
         <button
           className="outline"
           onClick={() => {
-            localStorage.removeItem("shelfchat.identity.v1");
-            sessionStorage.removeItem("shelfchat.visitor");
+            if (
+              !confirm(
+                "This clears your handle, reading shelf, reading places, settings and submission receipts from this browser. Delete any posts you want removed first, because you will not be able to delete them afterwards. This cannot be undone.",
+              )
+            )
+              return;
+            for (const store of [localStorage, sessionStorage])
+              for (const key of Object.keys(store))
+                if (key.startsWith("shelfchat.")) store.removeItem(key);
             location.reload();
           }}
         >
-          Clear this browser’s handle
+          Clear everything saved in this browser
         </button>
       )}
       <Link className="back" to="/">

@@ -156,6 +156,10 @@ DROP TRIGGER IF EXISTS shelfchat_catalog_update_count ON shelfchat_books;
 -- statement
 CREATE TRIGGER shelfchat_catalog_update_count AFTER UPDATE ON shelfchat_books REFERENCING OLD TABLE AS previous_books NEW TABLE AS changed_books FOR EACH STATEMENT EXECUTE FUNCTION shelfchat_catalog_count_update();
 -- statement
+ALTER TABLE shelfchat_notes ADD COLUMN IF NOT EXISTS owner_hash text;
+-- statement
+ALTER TABLE shelfchat_margins ADD COLUMN IF NOT EXISTS owner_hash text;
+-- statement
 ALTER TABLE shelfchat_books ADD COLUMN IF NOT EXISTS popularity integer NOT NULL DEFAULT 0;
 -- statement
 CREATE INDEX IF NOT EXISTS shelfchat_books_popularity ON shelfchat_books(popularity DESC,id DESC) WHERE NOT is_hidden;
