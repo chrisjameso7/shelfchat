@@ -1,6 +1,6 @@
 export async function api<T>(
   url: string,
-  init?: RequestInit & { timeoutMs?: number },
+  init?: RequestInit & { timeoutMs?: number; quiet?: boolean },
 ): Promise<T> {
   const deadline = AbortSignal.timeout(
     init?.timeoutMs ?? (url.includes("/read?") ? 45000 : 20000),
@@ -23,7 +23,7 @@ export async function api<T>(
       throw new Error(body.error || "Request failed. Try again.");
     }
     const result = await response.json();
-    if (init?.method && init.method !== "GET")
+    if (init?.method && init.method !== "GET" && !init.quiet)
       window.dispatchEvent(new Event("shelfchat:refresh"));
     return result;
   } catch (error) {

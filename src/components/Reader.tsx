@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  ArrowDownToLine,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
+  X,
+} from "lucide-react";
 import type { Book } from "../types";
 import type { Book as EpubBook, Rendition } from "epubjs";
 import { api } from "../api";
@@ -30,11 +36,20 @@ export default function Reader({
   book,
   format,
   onClose,
+  onProgress,
+  others,
+  room,
 }: {
   book: Book;
   format: string;
   onClose: () => void;
+  onProgress: (percent: number) => void;
+  others: number;
+  room: ReactNode;
 }) {
+  const [talking, setTalking] = useState(false);
+  const report = useRef(onProgress);
+  report.current = onProgress;
   const dialog = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const rendition = useRef<Rendition | null>(null);
@@ -222,6 +237,7 @@ export default function Reader({
               );
           setPercent(done);
           saveBookmark(book, done);
+          report.current(done);
           try {
             localStorage.setItem(progressKey, value.start.cfi);
           } catch {
@@ -281,9 +297,33 @@ export default function Reader({
     };
   }, [book.id, format, progressKey, onClose]);
   useEffect(() => {
+    // Refit the pages when the room panel takes space beside the book.
+    const box = viewport.current;
+    if (!box || format !== "EPUB" || loading) return;
+    let width = box.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (!box.clientWidth || Math.abs(box.clientWidth - width) < 2) return;
+      width = box.clientWidth;
+      const style = getComputedStyle(box);
+      rendition.current?.resize(
+        width,
+        box.clientHeight -
+          parseFloat(style.paddingTop) -
+          parseFloat(style.paddingBottom),
+      );
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [format, loading]);
+  useEffect(() => {
     if (format !== "EPUB") return;
     const turn = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).tagName === "SELECT") return;
+      if (
+        ["SELECT", "INPUT", "TEXTAREA"].includes(
+          (event.target as HTMLElement).tagName,
+        )
+      )
+        return;
       if (event.key === "ArrowRight") move("next");
       if (event.key === "ArrowLeft") move("prev");
     };
@@ -308,6 +348,14 @@ export default function Reader({
           <X size={22} />
         </button>
         <h2 id="reader-title">{book.title}</h2>
+        <button
+          className="room-toggle"
+          aria-expanded={talking}
+          onClick={() => setTalking(!talking)}
+        >
+          <MessageCircle size={18} />
+          Room{others > 0 && <span className="room-count">{others}</span>}
+        </button>
         <div className="reader-tools">
           {format === "EPUB" && (
             <>
@@ -399,6 +447,7 @@ export default function Reader({
           {error}
         </p>
       )}
+      <div className="reader-body">
       {format === "PDF" ? (
         source && (
           <iframe
@@ -432,6 +481,8 @@ export default function Reader({
           </button>
         </div>
       )}
+        {talking && <aside className="reader-room">{room}</aside>}
+      </div>
       <div className="reader-footer">
         {format === "EPUB" ? (
           <>

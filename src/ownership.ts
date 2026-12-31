@@ -1,4 +1,5 @@
 import { api } from "./api";
+export type PostKind = "notes" | "margins" | "messages";
 const KEY = "shelfchat.owner.v1";
 const MINE = "shelfchat.mine.v1";
 export function ownerHeaders(): Record<string, string> {
@@ -34,5 +35,9 @@ export function rememberPost(id: string) {
     /* Deleting needs browser storage. */
   }
 }
-export const deletePost = (kind: "notes" | "margins", id: string) =>
-  api(`/${kind}/${id}`, { method: "DELETE", headers: ownerHeaders() });
+export const deletePost = (kind: PostKind, id: string) =>
+  api(`/${kind}/${id}`, {
+    method: "DELETE",
+    headers: ownerHeaders(),
+    quiet: kind === "messages",
+  });

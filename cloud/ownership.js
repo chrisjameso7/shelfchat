@@ -9,10 +9,11 @@ export function ownerHash(key, postId) {
 export const DELETE_POST = {
   notes: "DELETE FROM shelfchat_notes WHERE id=$1 AND owner_hash=$2 RETURNING id",
   margins: "DELETE FROM shelfchat_margins WHERE id=$1 AND owner_hash=$2 RETURNING id",
+  messages: "DELETE FROM shelfchat_room_messages WHERE id=$1 AND owner_hash=$2 RETURNING id",
 };
 export function deletablePost(route) {
   const match = route.match(
-    /^(notes|margins)\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i,
+    /^(notes|margins|messages)\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i,
   );
   return match && { kind: match[1], id: match[2].toLowerCase() };
 }

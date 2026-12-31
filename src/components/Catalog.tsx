@@ -59,6 +59,25 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
     return () => clearTimeout(timer);
   }, [removed]);
   const [shelves, setShelves] = useState<ShelfData[] | null>(null);
+  const [live, setLive] = useState<(Book & { readers: number })[]>([]);
+  useEffect(() => {
+    if (browsing) return;
+    const controller = new AbortController();
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      api<{ books: (Book & { readers: number })[] }>("/live", {
+        signal: controller.signal,
+      })
+        .then((result) => setLive(result.books))
+        .catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 30000);
+    return () => {
+      clearInterval(timer);
+      controller.abort();
+    };
+  }, [browsing]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [genres, setGenres] = useState<Record<string, number>>({});
   const [books, setBooks] = useState<Book[]>([]);
@@ -276,6 +295,16 @@ export default function Catalog({ onUpload }: { onUpload: () => void }) {
 
       {!browsing ? (
         <>
+          {live.length > 0 && (
+            <Shelf
+              title="Being read right now"
+              books={live}
+              readers={Object.fromEntries(
+                live.map((book) => [book.id, book.readers]),
+              )}
+              priority
+            />
+          )}
           {bookmarks.length > 0 && (
             <ReadingShelf
               items={bookmarks}

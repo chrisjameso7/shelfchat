@@ -9,7 +9,7 @@ import { clean, safeUrl } from "../server/validation.js";
 import { probeEdition } from "./file-verification.js";
 export function reportInput(body) {
   if (
-    !["book", "margin"].includes(body?.kind) ||
+    !["book", "margin", "message"].includes(body?.kind) ||
     typeof body.targetId !== "string" ||
     body.targetId.length > 180 ||
     !["spam", "abuse", "impersonation", "copyright", "other"].includes(
@@ -18,7 +18,7 @@ export function reportInput(body) {
   )
     throw Object.assign(Error("Choose a report reason."), { status: 400 });
   if (
-    body.kind === "margin" &&
+    body.kind !== "book" &&
     !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
       body.targetId,
     )
@@ -48,10 +48,13 @@ export function reporterHash(req, secret = process.env.CRON_SECRET) {
 }
 export async function createReport(sql, input, hash) {
   const b = reportInput(input),
-    table = b.kind === "book" ? "shelfchat_books" : "shelfchat_margins",
-    column = b.kind === "book" ? "book_id" : "margin_id";
+    [table, column, visible] = {
+      book: ["shelfchat_books", "book_id", "AND NOT is_hidden"],
+      margin: ["shelfchat_margins", "margin_id", "AND expires_at>now() AND hidden_at IS NULL"],
+      message: ["shelfchat_room_messages", "message_id", "AND hidden_at IS NULL"],
+    }[b.kind];
   const rows = await sql.query(
-    `INSERT INTO shelfchat_reports(id,${column},reason,details,reporter_hash) SELECT $1,id,$2,$3,$4 FROM ${table} WHERE id=$5 ${b.kind === "margin" ? "AND expires_at>now() AND hidden_at IS NULL" : "AND NOT is_hidden"} ON CONFLICT DO NOTHING RETURNING id`,
+    `INSERT INTO shelfchat_reports(id,${column},reason,details,reporter_hash) SELECT $1,id,$2,$3,$4 FROM ${table} WHERE id=$5 ${visible} ON CONFLICT DO NOTHING RETURNING id`,
     [randomUUID(), b.reason, b.details, hash, b.targetId],
   );
   return { received: true };
@@ -159,7 +162,7 @@ export async function moderate(sql, b) {
   if (b.action === "queue") {
     const [reports, submissions, metrics] = await Promise.all([
       sql.query(
-        "SELECT id,book_id,margin_id,reason,details,created_at FROM shelfchat_reports WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 50",
+        "SELECT id,book_id,margin_id,message_id,(SELECT text FROM shelfchat_room_messages m WHERE m.id=message_id) AS message_text,reason,details,created_at FROM shelfchat_reports WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 50",
         [],
       ),
       sql.query(
@@ -185,6 +188,18 @@ export async function moderate(sql, b) {
     const [rows] = await sql.transaction([
       sql.query(
         `UPDATE shelfchat_margins SET hidden_at=${b.action === "hide_margin" ? "now()" : "NULL"} WHERE id=$1 AND expires_at>now() RETURNING id`,
+        [b.id],
+      ),
+      event,
+    ]);
+    return { updated: rows.length };
+  }
+  if (["hide_message", "restore_message"].includes(b.action)) {
+    if (!/^[a-f0-9-]{36}$/i.test(b.id))
+      throw Object.assign(Error("Invalid message."), { status: 400 });
+    const [rows] = await sql.transaction([
+      sql.query(
+        `UPDATE shelfchat_room_messages SET hidden_at=${b.action === "hide_message" ? "now()" : "NULL"} WHERE id=$1 RETURNING id`,
         [b.id],
       ),
       event,

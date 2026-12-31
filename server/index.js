@@ -7,6 +7,7 @@ import {
 } from "../cloud/trust.js";
 import { authorizeImport } from "../cloud/admin-import.js";
 import { createHash, randomBytes } from "node:crypto";
+import { messageInput, PRESENT_SECONDS, pulseInput, ROOM_SIZE } from "../cloud/rooms.js";
 import { deletablePost, ownerHash } from "../cloud/ownership.js";
 import { marginInput, marginCursor } from "../cloud/margins.js";
 import { getVibe } from "../shared/vibes.js";
@@ -409,6 +410,46 @@ app.get("/api/catalog", (req, res, next) => {
     next(error);
   }
 });
+db.exec(
+  "CREATE TABLE IF NOT EXISTS room_presence(book_id TEXT NOT NULL,visitor TEXT NOT NULL,handle TEXT,percent INTEGER,seen_at INTEGER NOT NULL,PRIMARY KEY(book_id,visitor)); CREATE TABLE IF NOT EXISTS messages(seq INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT UNIQUE NOT NULL,book_id TEXT NOT NULL,handle TEXT NOT NULL,text TEXT NOT NULL,percent INTEGER,owner_hash TEXT,createdAt TEXT NOT NULL,hidden_at TEXT);",
+);
+const openBook = (id) =>
+  db.prepare("SELECT id FROM books WHERE id=? AND is_hidden=0").get(id);
+app.get("/api/live", (_req, res) => {
+  const rows = db
+    .prepare("SELECT b.*,count(*) AS readers FROM room_presence p JOIN books b ON b.id=p.book_id WHERE p.seen_at>? AND b.is_hidden=0 GROUP BY b.id ORDER BY readers DESC,b.id LIMIT 12")
+    .all(Date.now() - PRESENT_SECONDS * 1000);
+  res.json({ books: rows.map(publicBook) });
+});
+app.post("/api/books/:id/room", (req, res, next) => {
+  try {
+    if (!openBook(req.params.id)) return res.status(404).json({ error: "Book not found." });
+    const p = pulseInput(req.body), id = req.params.id, now = Date.now();
+    if (p.visitor)
+      db.prepare("INSERT INTO room_presence VALUES(?,?,?,?,?) ON CONFLICT(book_id,visitor) DO UPDATE SET handle=excluded.handle,percent=excluded.percent,seen_at=excluded.seen_at")
+        .run(id, p.visitor, p.handle, p.percent, p.leaving ? now - 600000 : now);
+    const recent = "FROM messages WHERE book_id=? AND hidden_at IS NULL";
+    res.json({
+      others: db.prepare("SELECT handle,percent FROM room_presence WHERE book_id=? AND seen_at>? AND visitor<>? ORDER BY handle IS NULL,handle LIMIT 200").all(id, now - PRESENT_SECONDS * 1000, p.visitor || ""),
+      week: db.prepare("SELECT count(*) AS n FROM room_presence WHERE book_id=? AND seen_at>?").get(id, now - 604800000).n,
+      messages: db.prepare(`SELECT seq,id,handle,text,percent,createdAt ${recent} AND seq>? ORDER BY seq DESC LIMIT ${ROOM_SIZE}`).all(id, p.after).reverse(),
+      live: db.prepare(`SELECT seq ${recent} ORDER BY seq DESC LIMIT ${ROOM_SIZE}`).all(id).map((m) => m.seq),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/books/:id/room/messages", writes, (req, res, next) => {
+  try {
+    if (!openBook(req.params.id)) return res.status(404).json({ error: "This room is not available." });
+    const m = messageInput(req.body);
+    db.prepare("INSERT INTO messages(id,book_id,handle,text,percent,owner_hash,createdAt) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING")
+      .run(m.id, req.params.id, m.handle, m.text, m.percent, ownerHash(req.get("x-shelfchat-owner"), m.id), new Date().toISOString());
+    res.status(201).json({ message: db.prepare("SELECT seq,id,handle,text,percent,createdAt FROM messages WHERE id=?").get(m.id) });
+  } catch (error) {
+    next(error);
+  }
+});
 app.get("/api/books/:id", (req, res) => {
   const book = publicBook(
     db
@@ -557,7 +598,7 @@ const marginColumns = db.prepare("PRAGMA table_info(margins)").all();
 for (const table of ["notes", "margins"])
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === "owner_hash"))
     db.exec(`ALTER TABLE ${table} ADD COLUMN owner_hash TEXT`);
-app.delete(["/api/notes/:id", "/api/margins/:id"], writes, (req, res) => {
+app.delete(["/api/notes/:id", "/api/margins/:id", "/api/messages/:id"], writes, (req, res) => {
   const post = deletablePost(req.path.slice(5));
   const hash = post && ownerHash(req.get("x-shelfchat-owner"), post.id);
   const removed = hash
@@ -588,7 +629,7 @@ app.get("/api/collections", (_req, res) => {
 app.post("/api/reports", writes, (req, res, next) => {
   try {
     const b = reportInput(req.body),
-      table = b.kind === "book" ? "books" : "margins";
+      table = { book: "books", margin: "margins", message: "messages" }[b.kind];
     const exists = db
       .prepare("SELECT id FROM " + table + " WHERE id=?")
       .get(b.targetId);
@@ -598,7 +639,7 @@ app.post("/api/reports", writes, (req, res, next) => {
       ).run(
         randomUUID(),
         b.kind === "book" ? b.targetId : null,
-        b.kind === "margin" ? b.targetId : null,
+        b.kind === "book" ? null : b.targetId,
         b.reason,
         b.details,
         reporterHash(req, process.env.CRON_SECRET || "local-development"),

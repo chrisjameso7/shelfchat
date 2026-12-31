@@ -6,7 +6,7 @@ export function ReportButton({
   kind,
   targetId,
 }: {
-  kind: "book" | "margin";
+  kind: "book" | "margin" | "message";
   targetId: string;
 }) {
   const [open, setOpen] = useState(false),

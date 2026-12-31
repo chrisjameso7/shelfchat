@@ -16,7 +16,11 @@ const policies: Record<
       ],
       [
         "Deleting what you wrote",
-        "Open your note or Margins post in the browser you wrote it with and choose Delete. It is removed from ShelfChat straight away; backups may keep a copy for a limited time. A private key in your browser proves the post is yours, and we store only a one-way code for each post. If you clear your browser data, or wrote the post before this feature existed, use Report on the post, or on the book for a note, and ask for removal.",
+        "Open your note, room message or Margins post in the browser you wrote it with and choose Delete. It is removed from ShelfChat straight away; backups may keep a copy for a limited time. A private key in your browser proves the post is yours, and we store only a one-way code for each post. If you clear your browser data, or wrote the post before this feature existed, use Report on the post, or on the book for a note, and ask for removal.",
+      ],
+      [
+        "Reading rooms",
+        "Every book has a public room. While a book is open we count you as an unnamed reader. Your handle and rough place in the book are shown only after you press Join. Presence is kept for up to seven days to show weekly counts. Room messages stay public until you delete them or a moderator hides them, so do not share private information. Links are blocked.",
       ],
       [
         "Presence and activity",

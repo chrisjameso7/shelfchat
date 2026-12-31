@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
-import { deletePost, isMine } from "../ownership";
+import { deletePost, isMine, type PostKind } from "../ownership";
 export function DeleteButton({
   kind,
   id,
   onDeleted,
 }: {
-  kind: "notes" | "margins";
+  kind: PostKind;
   id: string;
   onDeleted: () => void;
 }) {

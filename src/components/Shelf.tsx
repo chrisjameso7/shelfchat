@@ -53,19 +53,23 @@ export function Shelf({
   title,
   books,
   priority,
+  readers,
 }: {
   title: string;
   books: Book[];
+  readers?: Record<string, number>;
   priority?: boolean;
 }) {
   return (
     <Row title={title} count={books.length}>
       {books.map((book) => (
         <li key={book.id}>
-          <Link to={`/book/${book.id}`}>
+          <Link to={`/book/${book.id}${readers ? "#room" : ""}`}>
             <Cover book={book} priority={priority} />
             <span className="shelf-title">{book.title}</span>
-            <span className="shelf-author">{authorName(book.author)}</span>
+            <span className="shelf-author">
+              {readers ? `${readers[book.id]} reading now` : authorName(book.author)}
+            </span>
           </Link>
         </li>
       ))}

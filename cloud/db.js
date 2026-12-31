@@ -20,7 +20,8 @@ export async function snapshot(sql, visitor, knownVersion) {
   return { books: [], notes: [], activity, online: online[0].count };
 }
 
-export async function rateLimit(sql, req) {
+// Rooms use a separate, larger allowance because whole campuses can share one address.
+export async function rateLimit(sql, req, { scope = "", limit = 20, key } = {}) {
   const address =
     req.headers["x-vercel-forwarded-for"] ||
     req.headers["x-forwarded-for"] ||
@@ -28,12 +29,13 @@ export async function rateLimit(sql, req) {
     "unknown";
   const { createHash } = await import("node:crypto");
   const bucket =
-    createHash("sha256").update(String(address).split(",")[0]).digest("hex") +
+    createHash("sha256").update(String(key || address).split(",")[0]).digest("hex") +
     ":" +
+    scope +
     Math.floor(Date.now() / 60000);
   const rows =
     await sql`INSERT INTO shelfchat_rate_limits(id,expires_at) VALUES(${bucket},now()+interval '2 minutes') ON CONFLICT(id) DO UPDATE SET count=shelfchat_rate_limits.count+1 RETURNING count`;
-  if (rows[0].count > 20) {
+  if (rows[0].count > limit) {
     const error = new Error("A little too fast. Please try again in a minute.");
     error.status = 429;
     throw error;

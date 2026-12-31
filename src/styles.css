@@ -1141,6 +1141,7 @@ dialog::backdrop {
 }
 .reader-stage {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   justify-content: center;
@@ -1170,6 +1171,11 @@ dialog::backdrop {
 }
 .epub-reader.scrolling {
   max-width: 780px;
+}
+.reader-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
 }
 .pdf-reader {
   flex: 1;
@@ -1420,4 +1426,141 @@ progress::-moz-progress-bar {
   gap: 0 16px;
   margin-right: 20px;
   font-size: 14px;
+}
+
+/* Reading rooms */
+.reading-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 14px;
+  color: var(--ink-soft);
+}
+.reading-now a {
+  color: var(--ribbon);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.room-intro {
+  margin: 6px 0 16px;
+  color: var(--ink-soft);
+}
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 3px;
+  box-shadow: 0 2px 8px -2px #2a211840;
+}
+.room-readers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.room-readers strong {
+  color: var(--ink);
+}
+.room-messages {
+  max-height: 420px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.room-message {
+  padding: 10px 0 2px;
+  border-bottom: 1px solid var(--paper-shade);
+}
+.room-message p {
+  font-size: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.room-place {
+  color: var(--ribbon);
+  font-size: 14px;
+}
+.room-message-tools {
+  display: flex;
+  flex-wrap: wrap;
+}
+.room-message-tools .report-button {
+  min-height: 36px;
+}
+.room-empty {
+  padding: 26px 0;
+  color: var(--ink-soft);
+}
+.room > .primary {
+  align-self: start;
+}
+form.room-form {
+  flex-direction: row;
+  gap: 8px;
+  margin: 0;
+}
+.room-form .primary {
+  flex: 0 0 50px;
+  padding: 0;
+}
+.room-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--page-ink) 35%, transparent);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.room-toggle[aria-expanded="true"] {
+  background: var(--page);
+}
+.room-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: #a33a30;
+  color: #fff;
+  font-size: 14px;
+  line-height: 22px;
+  text-align: center;
+}
+.reader-room {
+  flex: 0 0 360px;
+  min-height: 0;
+  padding: 4px 14px 8px 0;
+  display: flex;
+}
+.reader-room .room {
+  flex: 1;
+  min-width: 0;
+}
+.reader-room .room-messages {
+  flex: 1;
+  max-height: none;
+}
+@media (max-width: 900px) {
+  /* The room slides over the lower half, leaving the page readable above it. */
+  .reader-body {
+    position: relative;
+  }
+  .reader-room {
+    position: absolute;
+    z-index: 2;
+    inset: auto 0 0;
+    height: min(60%, 460px);
+    padding: 0;
+  }
+  .reader-room .room {
+    border-radius: 10px 10px 0 0;
+    box-shadow: 0 -10px 26px -8px #0008;
+  }
 }

@@ -19,6 +19,9 @@ Browser handles are optional for browsing and unverified. The identity tag is op
 
 Presence is an approximate count of visitor IDs active within two minutes, not verified humans. Public activity comes from recorded events, not simulated messages. Client polling is bounded and visibility-aware. Catalog/collection responses use short shared caches; community and private receipt responses are not shared-cacheable.
 
+## Reading rooms
+Every book has one public room (`cloud/rooms.js`, `src/room.ts`). Clients poll: about every 4 seconds after joining, 9 when the room is quiet, 15 when only looking, and never in a hidden tab. A reader counts as present for 50 seconds after a heartbeat, and only while the book is open or they have joined. Names appear only after joining. Counts exclude the viewer and are never padded. Messages carry the sender's rough progress, so readers who are further back see them hidden first. Links are rejected. Hide or restore a message with `scripts/moderate.mjs --action hide_message --id MESSAGE_UUID`. Polling is what keeps this on the free plans; move to a push service before heavy traffic.
+
 ## Reports and contributions
 Book/post Report controls create private operator reports with daily keyed duplicate hashes; they do not publish the reporter's IP or automatically remove content. Operators use the authenticated moderation API/CLI described in `docs/TRUST-MIGRATION.md`. Visibility changes are reversible and applied to catalog/detail/read/download paths.
 

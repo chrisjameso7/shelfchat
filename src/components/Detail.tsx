@@ -1,5 +1,7 @@
 import { ReportButton } from "./ReportButton";
 import { DeleteButton } from "./DeleteButton";
+import { Room } from "./Room";
+import { useRoom } from "../room";
 import { ownerHeaders, rememberPost } from "../ownership";
 import {
   useState,
@@ -61,12 +63,29 @@ export default function Detail({
   // Return to the shelf the reader came from; a shared link has no history.
   const leave = () =>
     window.history.state?.idx > 0 ? navigate(-1) : navigate("/");
-  const started = readBookmarks().some((item) => item.book.id === id);
+  const bookmark = readBookmarks().find((item) => item.book.id === id);
+  const started = Boolean(bookmark);
+  const [progress, setProgress] = useState<number | null>(null);
+  const percent = progress ?? bookmark?.percent ?? null;
+  const room = useRoom(book?.id === id ? id : undefined, {
+    reading: Boolean(reading),
+    percent,
+    identity,
+  });
+  const roomPanel = (
+    <Room
+      room={room}
+      identity={identity}
+      chooseIdentity={chooseIdentity}
+      percent={percent}
+    />
+  );
   const noteId = useRef<string | null>(null);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
     setBook(null);
+    setProgress(null);
     setLoadError("");
     const refresh = () => {
       api<{ book: Book; notes: Note[] }>(
@@ -146,6 +165,18 @@ export default function Detail({
         <div>
           <h1>{book.title}</h1>
           <p className="author">{authorName(book.author)}</p>
+          {(room.others.length > 0 || room.week > 2) && (
+            <p className="reading-now">
+              {room.others.length > 0 && (
+                <a href="#room">
+                  {room.others.length}{" "}
+                  {room.others.length === 1 ? "other person" : "other people"}{" "}
+                  reading now
+                </a>
+              )}
+              {room.week > 2 && <span>{room.week} this week</span>}
+            </p>
+          )}
           <div className="edition-actions">
             {best && (
               <button className="primary" onClick={() => openReader(best)}>
@@ -238,9 +269,23 @@ export default function Detail({
       </div>
       {reading && (
         <Suspense fallback={<p role="status">Opening the reader…</p>}>
-          <Reader book={book} format={reading} onClose={closeReader} />
+          <Reader
+            book={book}
+            format={reading}
+            onClose={closeReader}
+            onProgress={setProgress}
+            others={room.others.length}
+            room={roomPanel}
+          />
         </Suspense>
       )}
+      <section className="marginalia" id="room" aria-labelledby="room-heading">
+        <h2 id="room-heading">The reading room</h2>
+        <p className="room-intro">
+          Everyone with this book open can talk here. It is public.
+        </p>
+        {!reading && roomPanel}
+      </section>
       <div className="marginalia">
         <h2>
           Notes in the margin

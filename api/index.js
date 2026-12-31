@@ -84,6 +84,7 @@ export default async function handler(req, res) {
       }
       await sql.transaction([
         sql`DELETE FROM shelfchat_presence WHERE seen_at<now()-interval '10 minutes'`,
+        sql`DELETE FROM shelfchat_room_presence WHERE seen_at<now()-interval '7 days'`,
         sql`DELETE FROM shelfchat_rate_limits WHERE expires_at<now()`,
         sql`DELETE FROM shelfchat_reports WHERE id IN(SELECT id FROM shelfchat_reports WHERE expires_at<=now() LIMIT 1000)`,
       ]);
@@ -200,6 +201,23 @@ export default async function handler(req, res) {
           "public, s-maxage=15, stale-while-revalidate=30",
         );
       return json(res, 200, result);
+    }
+    if (req.method === "GET" && route === "live") {
+      const { liveBooks } = await import("../cloud/rooms.js");
+      res.setHeader("Cache-Control", "public, s-maxage=10, stale-while-revalidate=10");
+      return json(res, 200, { books: await liveBooks(sql, PUBLIC_BOOK) });
+    }
+    const room = req.method === "POST" && route.match(/^books\/([^/]+)\/room(\/messages)?$/);
+    if (room) {
+      const { roomPulse, postMessage } = await import("../cloud/rooms.js");
+      const ownerKey = req.headers["x-shelfchat-owner"];
+      if (!room[2]) {
+        await rateLimit(sql, req, { scope: "pulse:", limit: 900 });
+        return json(res, 200, await roomPulse(sql, room[1], await body(req)));
+      }
+      await rateLimit(sql, req, { scope: "room:", limit: 150 });
+      await rateLimit(sql, req, { scope: "writer:", limit: 15, key: ownerKey });
+      return json(res, 201, await postMessage(sql, room[1], await body(req), ownerKey));
     }
     const detail = route.match(/^books\/([^/]+)$/);
     if (req.method === "GET" && detail) {

@@ -209,3 +209,25 @@ CREATE TRIGGER shelfchat_metric_submissions AFTER INSERT ON shelfchat_submission
 DROP TRIGGER IF EXISTS shelfchat_metric_downloads ON shelfchat_books;
 -- statement
 CREATE TRIGGER shelfchat_metric_downloads AFTER UPDATE OF downloads ON shelfchat_books FOR EACH ROW WHEN(NEW.downloads>OLD.downloads) EXECUTE FUNCTION shelfchat_count_action();
+-- statement
+CREATE TABLE IF NOT EXISTS shelfchat_room_presence(book_id text NOT NULL REFERENCES shelfchat_books(id) ON DELETE CASCADE,visitor uuid NOT NULL,handle text CHECK(length(handle) BETWEEN 2 AND 24),percent smallint CHECK(percent BETWEEN 0 AND 100),seen_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(book_id,visitor));
+-- statement
+CREATE INDEX IF NOT EXISTS shelfchat_room_presence_seen ON shelfchat_room_presence(seen_at);
+-- statement
+ALTER TABLE shelfchat_room_presence ENABLE ROW LEVEL SECURITY;
+-- statement
+CREATE TABLE IF NOT EXISTS shelfchat_room_messages(id uuid PRIMARY KEY,seq bigint GENERATED ALWAYS AS IDENTITY,book_id text NOT NULL REFERENCES shelfchat_books(id) ON DELETE CASCADE,handle text NOT NULL CHECK(length(handle) BETWEEN 2 AND 24),text text NOT NULL CHECK(length(text) BETWEEN 1 AND 500),percent smallint CHECK(percent BETWEEN 0 AND 100),owner_hash text,created_at timestamptz NOT NULL DEFAULT now(),hidden_at timestamptz);
+-- statement
+CREATE INDEX IF NOT EXISTS shelfchat_room_messages_book ON shelfchat_room_messages(book_id,seq DESC) WHERE hidden_at IS NULL;
+-- statement
+ALTER TABLE shelfchat_room_messages ENABLE ROW LEVEL SECURITY;
+-- statement
+ALTER TABLE shelfchat_reports ADD COLUMN IF NOT EXISTS message_id uuid REFERENCES shelfchat_room_messages(id) ON DELETE CASCADE;
+-- statement
+ALTER TABLE shelfchat_reports DROP CONSTRAINT IF EXISTS shelfchat_reports_check;
+-- statement
+ALTER TABLE shelfchat_reports DROP CONSTRAINT IF EXISTS shelfchat_reports_target;
+-- statement
+ALTER TABLE shelfchat_reports ADD CONSTRAINT shelfchat_reports_target CHECK(num_nonnulls(book_id,margin_id,message_id)=1);
+-- statement
+CREATE UNIQUE INDEX IF NOT EXISTS shelfchat_reports_message_daily ON shelfchat_reports(message_id,reporter_hash) WHERE message_id IS NOT NULL;
