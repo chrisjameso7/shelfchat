@@ -50,7 +50,6 @@ export default function Submissions({ onSubmit }: { onSubmit: () => void }) {
   }, []);
   return (
     <section className="workspace-page">
-      <span className="eyebrow">CONTRIBUTIONS</span>
       <h1>Your submissions</h1>
       <p>
         Private receipts are saved in this browser. Clearing them removes access

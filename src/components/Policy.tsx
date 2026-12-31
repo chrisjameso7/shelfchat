@@ -8,7 +8,7 @@ const policies: Record<
     sections: [
       [
         "Browser identity",
-        "Your handle and optional tag are saved in this browser. They are not verified identities. EPUB reading progress and private submission receipts also stay in browser storage. You can clear a saved handle below. Clearing submission receipts removes access to your private submission status.",
+        "Your handle and optional tag are saved in this browser. They are not verified identities. Your continue-reading shelf, reading progress, reader settings and private submission receipts also stay in browser storage. You can clear a saved handle below, and remove books from the shelf on the library page. Clearing submission receipts removes access to your private submission status.",
       ],
       [
         "Public posts",
@@ -129,7 +129,6 @@ export default function Policy() {
     );
   return (
     <section className="policy-page">
-      <span className="eyebrow">SHELFCHAT / TRUST</span>
       <h1>{policy.title}</h1>
       {policy.sections.map(([title, text]) => (
         <section key={title}>

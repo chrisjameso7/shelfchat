@@ -1,8 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, X, ArrowUpRight } from "lucide-react";
+import { ArrowDownToLine, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { Book } from "../types";
 import type { Book as EpubBook, Rendition } from "epubjs";
 import { api } from "../api";
+import { saveBookmark } from "../bookmarks";
+const PAPERS = {
+  paper: { label: "Paper", page: "#fbf6e9", ink: "#2a2118", link: "#7b2d26" },
+  sepia: { label: "Sepia", page: "#ecdcbc", ink: "#3d2c1b", link: "#7b2d26" },
+  night: { label: "Night", page: "#1b1814", ink: "#d6cab4", link: "#d9ab6d" },
+} as const;
+type Paper = keyof typeof PAPERS;
+type Prefs = { paper: Paper; font: number; scroll: boolean };
+const PREFS_KEY = "shelfchat.reader.v1";
+function readPrefs(): Prefs {
+  let saved: Partial<Prefs> = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}") || {};
+  } catch {
+    /* Defaults are fine without storage. */
+  }
+  return {
+    paper: saved.paper && saved.paper in PAPERS ? saved.paper : "paper",
+    font: Math.min(180, Math.max(80, Number(saved.font) || 110)),
+    scroll: saved.scroll === true,
+  };
+}
 
 export default function Reader({
   book,
@@ -19,9 +41,18 @@ export default function Reader({
   const [source, setSource] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [location, setLocation] = useState("");
-  const [font, setFont] = useState(110);
-  const [scroll, setScroll] = useState(false);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [prefs, setPrefs] = useState(readPrefs);
+  const { paper, font, scroll } = prefs;
+  function update(change: Partial<Prefs>) {
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+    } catch {
+      /* Settings last for this visit only. */
+    }
+  }
   const [navigation, setNavigation] = useState<
     { label: string; href: string }[]
   >([]);
@@ -48,6 +79,7 @@ export default function Reader({
       setSource(file.url);
       if (format === "PDF") {
         setLoading(false);
+        saveBookmark(book, null);
         clearTimeout(timeout);
         return;
       }
@@ -118,23 +150,29 @@ export default function Reader({
       const view = epub.renderTo(viewport.current!, {
         width: "100%",
         height: "100%",
-        spread: "none",
-        flow: "paginated",
+        spread: "auto",
+        minSpreadWidth: 860,
+        flow: scroll ? "scrolled-doc" : "paginated",
         allowScriptedContent: false,
       });
       rendition.current = view;
-      view.themes.default({
-        body: {
-          background: "#0a0a0a !important",
-          color: "#eee9df !important",
-          "font-family": "Georgia,serif !important",
-          "line-height": "1.8 !important",
-          padding: "16px !important",
-        },
-        a: { color: "#d7b893 !important" },
-        "img,svg": { "max-width": "100% !important" },
-      });
-      view.themes.fontSize("110%");
+      for (const [name, colors] of Object.entries(PAPERS))
+        view.themes.register(name, {
+          body: {
+            background: `${colors.page} !important`,
+            color: `${colors.ink} !important`,
+            "font-family": "Literata,Georgia,serif !important",
+            "line-height": "1.65 !important",
+          },
+          "p,li,blockquote,h1,h2,h3,h4,span,div": {
+            color: "inherit !important",
+            "background-color": "transparent !important",
+          },
+          a: { color: `${colors.link} !important` },
+          "img,svg": { "max-width": "100% !important" },
+        });
+      view.themes.select(paper);
+      view.themes.fontSize(`${font}%`);
       view.hooks.content.register((contents: { document: Document }) => {
         const doc = contents.document;
         doc
@@ -160,12 +198,30 @@ export default function Reader({
       view.on(
         "relocated",
         (value: {
-          start: { cfi: string; displayed: { page: number; total: number } };
+          start: {
+            cfi: string;
+            index: number;
+            displayed: { page: number; total: number };
+          };
+          atEnd?: boolean;
         }) => {
           if (!active || controller.signal.aborted) return;
-          setLocation(
-            `Section page ${value.start.displayed.page} / ${value.start.displayed.total}`,
-          );
+          // Sections are treated as equal lengths, which is close enough for a progress ribbon.
+          const { index, displayed } = value.start;
+          const sections =
+            (epub?.spine as unknown as { length?: number })?.length || 1;
+          const done = value.atEnd
+            ? 100
+            : Math.min(
+                99,
+                Math.round(
+                  ((index + (displayed.page - 1) / (displayed.total || 1)) /
+                    sections) *
+                    100,
+                ),
+              );
+          setPercent(done);
+          saveBookmark(book, done);
           try {
             localStorage.setItem(progressKey, value.start.cfi);
           } catch {
@@ -224,94 +280,118 @@ export default function Reader({
       epub?.destroy();
     };
   }, [book.id, format, progressKey, onClose]);
+  useEffect(() => {
+    if (format !== "EPUB") return;
+    const turn = (event: KeyboardEvent) => {
+      if ((event.target as HTMLElement).tagName === "SELECT") return;
+      if (event.key === "ArrowRight") move("next");
+      if (event.key === "ArrowLeft") move("prev");
+    };
+    window.addEventListener("keydown", turn);
+    return () => window.removeEventListener("keydown", turn);
+  }, [format]);
   function move(direction: "next" | "prev") {
     void rendition.current?.[direction]().catch(() =>
       setError("Could not navigate this section."),
     );
   }
+  const turnable = format === "EPUB" && !error;
   return (
     <dialog
       ref={dialog}
-      className="reader-dialog"
+      className={`reader-dialog reader-${format === "PDF" ? "paper" : paper}`}
       aria-labelledby="reader-title"
       onCancel={onClose}
     >
-      <header className="reader-header">
-        <div>
-          <span className="eyebrow">SHELFCHAT / READING ROOM / {format}</span>
-          <h2 id="reader-title">{book.title}</h2>
-        </div>
-        <button className="outline" onClick={onClose} aria-label="Close reader">
-          <X size={20} />
+      <div className="reader-header">
+        <button className="icon-button" onClick={onClose} aria-label="Close book">
+          <X size={22} />
         </button>
-      </header>
-      <div className="reader-tools">
-        {format === "EPUB" && (
-          <>
-            <select
-              aria-label="Table of contents"
-              defaultValue=""
-              onChange={(event) => {
-                void rendition.current
-                  ?.display(event.target.value)
-                  .catch(() => setError("Section unavailable."));
-              }}
-            >
-              <option value="" disabled>
-                Contents
-              </option>
-              {navigation.map((item) => (
-                <option key={item.href} value={item.href}>
-                  {item.label}
+        <h2 id="reader-title">{book.title}</h2>
+        <div className="reader-tools">
+          {format === "EPUB" && (
+            <>
+              <select
+                aria-label="Table of contents"
+                value=""
+                disabled={!navigation.length}
+                onChange={(event) => {
+                  void rendition.current
+                    ?.display(event.target.value)
+                    .catch(() => setError("Section unavailable."));
+                }}
+              >
+                <option value="" disabled>
+                  Contents
                 </option>
-              ))}
-            </select>
-            <button
-              className="outline"
-              disabled={font <= 80}
-              aria-label="Decrease text size"
-              onClick={() => {
-                const size = font - 10;
-                setFont(size);
-                rendition.current?.themes.fontSize(size + "%");
-              }}
-            >
-              A−
-            </button>
-            <button
-              className="outline"
-              disabled={font >= 180}
-              aria-label="Increase text size"
-              onClick={() => {
-                const size = font + 10;
-                setFont(size);
-                rendition.current?.themes.fontSize(size + "%");
-              }}
-            >
-              A+
-            </button>
-            <button
-              className="outline"
-              aria-pressed={scroll}
-              onClick={() => {
-                setScroll(!scroll);
-                rendition.current?.flow(scroll ? "paginated" : "scrolled-doc");
-              }}
-            >
-              {scroll ? "Page mode" : "Scroll mode"}
-            </button>
-          </>
-        )}
-        <a
-          className="text-button"
-          href={`/api/books/${book.id}/download?format=${format}`}
-        >
-          Download {format} <ArrowUpRight size={14} />
-        </a>
+                {navigation.map((item) => (
+                  <option key={item.href} value={item.href}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+              <div className="papers" role="group" aria-label="Page colour">
+                {(Object.keys(PAPERS) as Paper[]).map((name) => (
+                  <button
+                    key={name}
+                    className="paper-swatch"
+                    style={{ background: PAPERS[name].page }}
+                    aria-label={PAPERS[name].label}
+                    aria-pressed={paper === name}
+                    onClick={() => {
+                      update({ paper: name });
+                      rendition.current?.themes.select(name);
+                    }}
+                  />
+                ))}
+              </div>
+              <button
+                className="icon-button type-small"
+                disabled={font <= 80}
+                aria-label="Decrease text size"
+                onClick={() => {
+                  update({ font: font - 10 });
+                  rendition.current?.themes.fontSize(`${font - 10}%`);
+                }}
+              >
+                A
+              </button>
+              <button
+                className="icon-button type-large"
+                disabled={font >= 180}
+                aria-label="Increase text size"
+                onClick={() => {
+                  update({ font: font + 10 });
+                  rendition.current?.themes.fontSize(`${font + 10}%`);
+                }}
+              >
+                A
+              </button>
+              <button
+                className="reader-mode"
+                onClick={() => {
+                  update({ scroll: !scroll });
+                  rendition.current?.flow(
+                    scroll ? "paginated" : "scrolled-doc",
+                  );
+                }}
+              >
+                {scroll ? "Turn pages" : "Scroll"}
+              </button>
+            </>
+          )}
+          <a
+            className="icon-button"
+            aria-label={`Download ${format}`}
+            href={`/api/books/${book.id}/download?format=${format}`}
+          >
+            <ArrowDownToLine size={20} />
+          </a>
+        </div>
       </div>
       {loading && (
         <p role="status" className="reader-status">
-          Opening your edition…
+          Opening your book…
         </p>
       )}
       {error && (
@@ -319,49 +399,55 @@ export default function Reader({
           {error}
         </p>
       )}
-      {format === "PDF" && source ? (
-        <iframe
-          className="pdf-reader"
-          src={source.split("#")[0] + "#view=FitH"}
-          title={`${book.title} PDF reader`}
-          referrerPolicy="no-referrer"
-          onError={() =>
-            setError(
-              "The source blocks embedded viewing. Download the PDF instead.",
-            )
-          }
-        />
+      {format === "PDF" ? (
+        source && (
+          <iframe
+            className="pdf-reader"
+            src={source.split("#")[0] + "#view=FitH"}
+            title={`${book.title} PDF reader`}
+            referrerPolicy="no-referrer"
+          />
+        )
       ) : (
-        <div className="epub-reader" ref={viewport} />
+        <div className="reader-stage">
+          <button
+            className="turn"
+            disabled={loading || !turnable}
+            aria-label="Previous page"
+            onClick={() => move("prev")}
+          >
+            <ChevronLeft size={28} />
+          </button>
+          <div
+            className={scroll ? "epub-reader scrolling" : "epub-reader"}
+            ref={viewport}
+          />
+          <button
+            className="turn"
+            disabled={loading || !turnable}
+            aria-label="Next page"
+            onClick={() => move("next")}
+          >
+            <ChevronRight size={28} />
+          </button>
+        </div>
       )}
-      <footer className="reader-footer">
+      <div className="reader-footer">
         {format === "EPUB" ? (
           <>
-            <button
-              className="outline"
-              disabled={loading}
-              onClick={() => move("prev")}
-            >
-              <ChevronLeft size={18} /> Previous
-            </button>
-            <span className="mono" aria-live="polite">
-              {location || "Your place is saved on this browser"}
+            <progress max={100} value={percent ?? 0} aria-label="Book progress" />
+            <span>
+              {percent === null ? "" : `${percent}% read. `}
+              Your place is saved on this device.
             </span>
-            <button
-              className="outline"
-              disabled={loading}
-              onClick={() => move("next")}
-            >
-              Next <ChevronRight size={18} />
-            </button>
           </>
         ) : (
-          <span className="mono">
-            PDF not visible? Use Download PDF above to open it in your device’s
-            reader.
+          <span>
+            Page scans not showing? Use the download button and open the file on
+            your device.
           </span>
         )}
-      </footer>
+      </div>
     </dialog>
   );
 }

@@ -9,7 +9,7 @@ import { authorizeImport } from "../cloud/admin-import.js";
 import { createHash, randomBytes } from "node:crypto";
 import { marginInput, marginCursor } from "../cloud/margins.js";
 import { getVibe } from "../shared/vibes.js";
-import { FEATURED_IDS } from "../shared/featured.js";
+import { FEATURED_IDS, fillShelves } from "../shared/featured.js";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -270,7 +270,7 @@ function localLookup(query) {
 }
 app.get("/api/featured", (req, res) => {
   const books = FEATURED_IDS.map((id) => publicBook(db.prepare("SELECT * FROM books WHERE id=? AND is_hidden=0 AND availability='downloadable'").get(id))).filter(Boolean);
-  res.json({ books });
+  res.json({ shelves: fillShelves(books) });
 });
 app.get("/api/catalog", (req, res, next) => {
   try {
@@ -279,6 +279,7 @@ app.get("/api/catalog", (req, res, next) => {
       newest: ["createdAt", "DESC"],
       title: ["lower(title)", "ASC"],
       popular: ["downloads", "DESC"],
+      shelf: ["id", "DESC"],
     };
     let [column, direction] = sorts[req.query.sort] || sorts.newest;
     const rankValues = [];

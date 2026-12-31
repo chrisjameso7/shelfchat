@@ -5,7 +5,7 @@ import { database, snapshot, rateLimit } from "../cloud/db.js";
 import { noteInput } from "../server/validation.js";
 import { resolveEditionDownload } from "../cloud/download-source.js";
 import { catalogPage, PUBLIC_BOOK } from "../cloud/catalog.js";
-import { FEATURED_IDS } from "../shared/featured.js";
+import { FEATURED_IDS, fillShelves } from "../shared/featured.js";
 import { waitUntil } from "@vercel/functions";
 import { claimLookup, performLookup } from "../cloud/jit-search.js";
 import { canStreamSource, streamEpub } from "../cloud/epub-stream.js";
@@ -101,8 +101,8 @@ export default async function handler(req, res) {
         `SELECT ${PUBLIC_BOOK} FROM shelfchat_books WHERE id=ANY($1::text[]) AND NOT is_hidden AND availability='downloadable' ORDER BY array_position($1::text[],id)`,
         [FEATURED_IDS],
       );
-      res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=60");
-      return json(res, 200, { books });
+      res.setHeader("Cache-Control", "public, s-maxage=600, stale-while-revalidate=3600");
+      return json(res, 200, { shelves: fillShelves(books) });
     }
     if (req.method === "POST" && route === "reports") {
       await rateLimit(sql, req);

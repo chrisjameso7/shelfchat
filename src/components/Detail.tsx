@@ -7,17 +7,23 @@ import {
   Suspense,
   type FormEvent,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import {
   ArrowDownToLine,
-  ArrowUpRight,
   ArrowLeft,
   BookOpen,
 } from "lucide-react";
 import { api, fileSize } from "../api";
 import type { Identity, Book, Note } from "../types";
 import { Cover } from "./Cover";
-import { editions } from "../books";
+import { authorName, blurb, editions, readingFormat } from "../books";
+import { readBookmarks } from "../bookmarks";
 const Reader = lazy(() => import("./Reader"));
 export default function Detail({
   identity,
@@ -31,7 +37,21 @@ export default function Detail({
   const [notes, setNotes] = useState<Note[]>([]);
   const [loadError, setLoadError] = useState("");
   const [reading, setReading] = useState<string | null>(null);
-  const closeReader = useCallback(() => setReading(null), []);
+  const [params, setParams] = useSearchParams();
+  const openNow = params.get("read") === "1";
+  const navigate = useNavigate();
+  const location = useLocation();
+  // Return to the shelf the reader came from; a shared link has no history.
+  const leave = () =>
+    location.key === "default" ? navigate("/") : navigate(-1);
+  const started = readBookmarks().some((item) => item.book.id === id);
+  const closeReader = useCallback(() => {
+    setReading(null);
+    if (openNow) setParams({}, { replace: true });
+  }, [openNow, setParams]);
+  useEffect(() => {
+    if (book && book.id === id && openNow) setReading(readingFormat(book));
+  }, [book?.id, id, openNow]);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -93,113 +113,123 @@ export default function Detail({
   if (!book)
     return (
       <section className="empty">
-        <h1>{loadError || "Opening the archive..."}</h1>
+        <h1>{loadError || "Fetching your book…"}</h1>
         <Link to="/">Back to the library</Link>
       </section>
     );
+  const files = editions(book);
+  const best = readingFormat(book);
+  const summary = blurb(book.description || "");
   return (
     <section className="detail">
-      <Link className="back" to="/">
-        <ArrowLeft size={15} /> Back to the shelf
-      </Link>
+      <button className="back" onClick={() => leave()}>
+        <ArrowLeft size={16} /> Back to the shelves
+      </button>
       <div className="detail-grid">
-        <Cover book={book} index={0} />
+        <Cover key={book.id} book={book} priority />
         <div>
-          <span className="eyebrow">{book.category} / THE OPEN LIBRARY</span>
           <h1>{book.title}</h1>
-          <p className="author">by {book.author}</p>
-          {book.description && <p>{book.description}</p>}
-          <p className="mono">
-            {book.downloads.toLocaleString()} download requests
-            {book.publishedYear ? ` · Published ${book.publishedYear}` : ""}
-          </p>
+          <p className="author">{authorName(book.author)}</p>
           <div className="edition-actions">
-            {Object.entries(editions(book)).map(([kind, file]) => (
-              <a
-                key={kind}
-                className="primary"
-                href={`/api/books/${book.id}/download?format=${kind}`}
-              >
-                Download {kind} · {fileSize(file.size)}
-                <ArrowDownToLine size={17} />
-              </a>
-            ))}
-            {Object.keys(editions(book)).length > 0 && (
-              <button
-                className="outline"
-                onClick={() => setReading(editions(book).PDF ? "PDF" : "EPUB")}
-              >
-                <BookOpen size={17} /> Read in Browser
+            {best && (
+              <button className="primary" onClick={() => setReading(best)}>
+                <BookOpen size={18} />
+                {started ? "Continue reading" : "Read now"}
               </button>
             )}
-            {Object.keys(editions(book)).length > 1 && (
-              <select
-                aria-label="Read another format"
-                value=""
-                onChange={(e) => setReading(e.target.value)}
+            {Object.entries(files).map(([kind, file]) => (
+              <a
+                key={kind}
+                className="outline"
+                href={`/api/books/${book.id}/download?format=${kind}`}
               >
-                <option value="" disabled>
-                  Read another format -
-                </option>
-                {Object.keys(editions(book)).map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kind}
-                  </option>
-                ))}
-              </select>
-            )}
+                <ArrowDownToLine size={16} />
+                {kind}
+                <small>{fileSize(file.size)}</small>
+              </a>
+            ))}
           </div>
+          {Object.keys(files)
+            .filter((kind) => kind !== best)
+            .map((kind) => (
+              <button
+                key={kind}
+                className="text-link"
+                onClick={() => setReading(kind)}
+              >
+                Read the {kind} version instead
+              </button>
+            ))}
           {book.availability === "discovery" && (
             <p className="notice">
-              Discovery entry - No authorized download is currently available.
-              Explore legitimate editions at the source below.
+              There is no copy to read here yet. The source below lists other
+              editions.
             </p>
           )}
-          {book.tags?.length ? (
-            <p className="mono">{book.tags.join(" / ")}</p>
-          ) : null}
-          <p className="rights-label mono">
-            {book.rights === "public-domain"
-              ? "Public domain at source; local rules may differ"
-              : book.rights === "open-license"
-                ? "Openly licensed"
-                : book.rights === "permission"
-                  ? "Contributor permission reviewed"
-                  : book.licenseUrl
-                    ? "See source licensing"
-                    : "Distribution basis not recorded"}
-          </p>
-          <ReportButton kind="book" targetId={book.id} />
-          {book.sourceUrl && (
-            <p className="source-credit">
-              <a href={book.sourceUrl} target="_blank" rel="noreferrer">
-                View original edition ↗
-              </a>
-              {book.licenseUrl && (
-                <>
-                  {" "}
-                  ·{" "}
-                  <a href={book.licenseUrl} target="_blank" rel="noreferrer">
-                    License / source terms ↗
+          {summary.text && <p className="blurb">{summary.text}</p>}
+          <dl className="colophon">
+            <div>
+              <dt>Section</dt>
+              <dd>{book.category}</dd>
+            </div>
+            {book.publishedYear && (
+              <div>
+                <dt>Published</dt>
+                <dd>{book.publishedYear}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Rights</dt>
+              <dd>
+                {book.rights === "public-domain"
+                  ? "Public domain at source; local rules may differ"
+                  : book.rights === "open-license"
+                    ? "Openly licensed"
+                    : book.rights === "permission"
+                      ? "Contributor permission reviewed"
+                      : book.licenseUrl
+                        ? "See source licensing"
+                        : "Distribution basis not recorded"}
+              </dd>
+            </div>
+            {book.sourceUrl && (
+              <div>
+                <dt>Source</dt>
+                <dd>
+                  <a href={book.sourceUrl} target="_blank" rel="noreferrer">
+                    Original edition
                   </a>
-                </>
-              )}
-            </p>
-          )}
+                  {book.licenseUrl && (
+                    <>
+                      {", "}
+                      <a href={book.licenseUrl} target="_blank" rel="noreferrer">
+                        licence terms
+                      </a>
+                    </>
+                  )}
+                </dd>
+              </div>
+            )}
+            {summary.generated && (
+              <div>
+                <dt>Summary</dt>
+                <dd>Automatically generated by the source library</dd>
+              </div>
+            )}
+          </dl>
+          <ReportButton kind="book" targetId={book.id} />
         </div>
       </div>
       {reading && (
-        <Suspense fallback={<p role="status">Opening reader - </p>}>
+        <Suspense fallback={<p role="status">Opening the reader…</p>}>
           <Reader book={book} format={reading} onClose={closeReader} />
         </Suspense>
       )}
       <div className="marginalia">
-        <span className="eyebrow">CONVERSATIONS BETWEEN THE LINES</span>
         <h2>
-          Marginalia
-          <span className="count">{notes.length}</span>
+          Notes in the margin
+          {notes.length > 0 && <span className="count">{notes.length}</span>}
         </h2>
-        <p>A sentence that stayed with you. A thought that won’t sit still.</p>
         <form onSubmit={submit}>
           <label htmlFor="note">
             {identity
@@ -213,7 +243,7 @@ export default function Detail({
             required
             maxLength={2000}
             rows={4}
-            placeholder="Leave something in the margins…"
+            placeholder="A line that stayed with you, or a question for the next reader"
           />
           {error && (
             <p role="alert" className="error">
@@ -222,7 +252,6 @@ export default function Detail({
           )}
           <button className="primary" disabled={busy}>
             {busy ? "Posting…" : identity ? "Leave a note" : "Choose a handle"}
-            <ArrowUpRight size={16} />
           </button>
         </form>
         <div className="notes">
@@ -237,7 +266,7 @@ export default function Detail({
             </article>
           ))}
           {!notes.length && (
-            <p className="empty">Untouched margins. Leave the first note.</p>
+            <p className="empty">No one has written in this book yet.</p>
           )}
         </div>
       </div>

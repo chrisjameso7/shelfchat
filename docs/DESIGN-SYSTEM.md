@@ -1,9 +1,18 @@
-# Design system — core reader pass
+# Design system: cloth, paper and ink
 
-Canvas #0A0A0A, surfaces #111012/#17141C, warm text #E9E6DF, lavender #BCA4F5, muted text #AAA4B3 and subtle neutral borders. Tokens live in src/styles.css. Interface text remains Arial/Helvetica; editorial headings use Georgia with local fallbacks, avoiding a font service or another download. Heading sizes are fluid; body copy is 14–15px with generous line height. Spacing tokens use a 4px base. Buttons and navigation have 44px minimum targets.
+ShelfChat should look like books, not a dashboard. Tokens live at the top of `src/styles.css`.
 
-Library, detail, community, contribution status, dialogs and policy pages use the same neutral surface/focus/button rules. Large surfaces are matte, without mandatory backdrop filters. Mood chips retain restrained distinct colors. Original source covers load lazily where supplied, with no-referrer requests and an editorial typography fallback when absent or failed. These are not represented as verified original edition covers.
+- **Cloth** `#1F3A2E`: header, primary buttons, the binding under the open book.
+- **Gilt** `#D3AD62`: only stamped on cloth, never as text on paper.
+- **Desk** `#E6DBC4` is the page background; **paper** `#FBF6E9` is reserved for things you read or write on.
+- **Ink** `#2A2118`, soft ink `#66584A`; **ribbon** `#7B2D26` marks the current place, links and progress.
+- **Type**: IM Fell Double Pica for titles, Literata for everything else. Both are self-hosted through Fontsource.
 
-Mobile navigation stays visible. Search controls wrap at tablet widths; cards use constrained proportions and break long titles. Composer text is not cleared on a failed request. Native dialogs trap focus, accept Escape and have labelled close controls. Reduced-motion/transparency preferences are retained.
+## Components
+- **Open book**: the home page hero. The right-hand page holds a real public-domain first line from `src/openings.ts`; Keep reading opens that book.
+- **Shelf**: covers stand on a board and scroll along it. Lists are in `shared/featured.js`; the API drops titles that are hidden or unreadable.
+- **Cover**: a cloth binding is always drawn, and the source scan fades in over it, so a slow or missing image still looks like a book.
+- **Reader**: facing pages on wide screens, one page on phones; Paper, Sepia and Night. Settings and place are stored in the browser.
 
-Collection options and category chips come from populated public records; mood rules remain deterministic subject associations, not personalization. Search defaults to relevance with an exact-title bonus while retaining explicit alphabetical/download/recent sorts. Source-rights assertions are labelled without claiming universal legal status. Community has no follower or like counts. The reading-room count is approximate recent presence rather than verified people.
+## Rules
+Reading is the primary action; downloading is secondary. Targets are at least 44px where space allows, focus is always visible, and reduced motion is respected. Collection names and mood rules are editorial, not personalised. Rights labels report the source's claim and are not a legal determination.

@@ -4,20 +4,13 @@ import Community from "./components/Community";
 import Catalog from "./components/Catalog";
 import Detail from "./components/Detail";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import {
-  ArrowDownToLine,
-  BookOpen,
-  Plus,
-  Radio,
-  UserRound,
-} from "lucide-react";
+import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { UserRound } from "lucide-react";
 import { api, capabilities, readIdentity } from "./api";
 import { IdentityForm, UploadForm } from "./components/Forms";
 import type { Identity, Snapshot, SnapshotDelta } from "./types";
 const initial: Snapshot = { books: [], notes: [], activity: [], online: 0 };
 export default function App() {
-  const { pathname } = useLocation();
   const [data, setData] = useState(initial);
   const [identity, setIdentity] = useState<Identity | null>(readIdentity);
   const [modal, setModal] = useState<"identity" | "upload" | null>(null);
@@ -109,17 +102,17 @@ export default function App() {
   }, []);
   return (
     <>
-      <header>
+      <header className="site-header">
+        <div className="header-inner">
         <Link className="brand" to="/" aria-label="ShelfChat home">
-          <BookOpen size={25} strokeWidth={1.6} />
-          shelfchat<span className="brand-dot">.</span>
+          ShelfChat
         </Link>
         <nav>
           <NavLink to="/" end>
-            The library
+            Library
           </NavLink>
           <NavLink to="/community">
-            Community &amp; Margins <span className="tiny-dot" />
+            Margins
           </NavLink>
         </nav>
         <div className="header-actions">
@@ -130,9 +123,10 @@ export default function App() {
             <UserRound size={16} />
             {identity ? identity.handle : "Choose a handle"}
           </button>
-          <button className="outline" onClick={() => setModal("upload")}>
-            <Plus size={16} /> Contribute a book
+          <button className="text-button contribute-link" onClick={() => setModal("upload")}>
+            Submit a book
           </button>
+        </div>
         </div>
       </header>
       <main>
@@ -173,54 +167,20 @@ export default function App() {
             path="*"
             element={
               <section className="empty">
-                <h1>This page slipped off the shelf.</h1>
-                <Link to="/">Return to the library</Link>
+                <h1>This page is missing from the book.</h1>
+                <Link to="/">Back to the library</Link>
               </section>
             }
           />
         </Routes>
-        {pathname === "/" && (
-          <section className="heartbeat" id="heartbeat">
-            <div>
-              <span className="eyebrow">
-                <Radio size={14} /> THE READING ROOM
-              </span>
-              <h2>
-                Quiet pages. <em>Good company.</em>
-              </h2>
-
-              <span className="live">
-                <span className={connected ? "tiny-dot" : "offline-dot"} />
-                {connected
-                  ? `~${data.online} readers active`
-                  : "Reconnecting to the reading room…"}
-              </span>
-            </div>
-            <div className="activity">
-              {data.activity.length ? (
-                data.activity.slice(0, 4).map((a) => (
-                  <div key={a.id}>
-                    <ArrowDownToLine size={14} />
-                    <span>{a.message}</span>
-                    <time>
-                      {new Date(a.createdAt).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </time>
-                  </div>
-                ))
-              ) : (
-                <p>No recent activity.</p>
-              )}
-            </div>
-          </section>
-        )}
       </main>
       <footer>
         <Link className="brand" to="/">
-          shelfchat.
+          ShelfChat
         </Link>
+        {connected && data.online > 1 && (
+          <span>About {data.online} people reading now</span>
+        )}
         <div className="footer-links">
           <Link to="/submissions">Contributions</Link>
           <Link to="/policies/guidelines">Guidelines</Link>

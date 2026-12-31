@@ -200,10 +200,10 @@ export default function Community({
     <section className="community-page">
       <div className="community-intro">
         <h1>
-          Margins<span className="community-dot">.</span>
+          Margins
         </h1>
         <p>
-          A thought between pages.{" "}
+          Passing thoughts from whoever is reading.{" "}
           <Link className="subtle-link" to="/policies/guidelines">
             Room rules
           </Link>

@@ -31,7 +31,7 @@ export function IdentityForm({
   }
   return (
     <Modal
-      title={identity ? "Your name in the margins." : "Come as you are."}
+      title={identity ? "Your name in the margins" : "Pick a name to write under"}
       onClose={onClose}
     >
       <p>Saved in this browser. Handles are not verified identities.</p>
@@ -61,7 +61,7 @@ export function IdentityForm({
         </label>
         {error && <p role="alert">{error}</p>}
         <button className="primary" type="submit">
-          Enter the reading room <ArrowUpRight size={17} />
+          Save name
         </button>
       </form>
     </Modal>

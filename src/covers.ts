@@ -5,7 +5,7 @@ const ARCHIVE_EDITIONS: Record<string, string> = {
   "walden": "205", "beyond-good": "4363",
 };
 
-export function coverSources(book: Book): string[] {
+export function coverSources(book: Pick<Book, "id" | "coverUrl" | "sourceUrl">): string[] {
   const sources: string[] = [];
   if (book.coverUrl?.startsWith("https://")) sources.push(book.coverUrl);
   try {

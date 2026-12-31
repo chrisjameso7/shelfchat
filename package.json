@@ -7,7 +7,7 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "concurrently -k \"node --watch server/index.js\" \"vite --host 0.0.0.0\"",
+    "dev": "concurrently -k \"node --watch server/index.js\" \"vite\"",
     "build": "tsc -b && vite build",
     "start": "node server/index.js",
     "test": "node --test server/*.test.js cloud/*.test.js scripts/*.test.mjs",
@@ -19,6 +19,8 @@
     "catalog:grow:remote": "node --env-file=.env.harvest.local scripts/remote-harvest.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^6.0.3",
+    "@fontsource/im-fell-double-pica": "^6.0.1",
     "@neondatabase/serverless": "1.2.0",
     "@tailwindcss/vite": "^4.1.0",
     "@vercel/blob": "2.4.0",
